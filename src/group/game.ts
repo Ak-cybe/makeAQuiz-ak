@@ -1,0 +1,158 @@
+import type { QuizCategory, QuizOption } from "@/types/quiz";
+
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const normalizeCode = (text: string) =>
+  text
+    .split(/#group=/i)
+    .pop()!
+    .toUpperCase()
+    .replace(/[\s-]/g, "");
+export const validCode = (text: string) => /^[A-HJ-NP-Z2-9]{8}$/.test(text);
+export const roomCode = () =>
+  Array.from(
+    crypto.getRandomValues(new Uint8Array(8)),
+    (n) => alphabet[n % alphabet.length],
+  ).join("");
+export const HOST = "host";
+export const LIMIT = 12;
+
+type Member = {
+  name: string;
+  score: number;
+  connected: boolean;
+  choice?: string;
+};
+export type Phase = "lobby" | "question" | "review" | "results";
+export type Snapshot = {
+  title: string;
+  phase: Phase;
+  index: number;
+  total: number;
+  timeLeft: number;
+  choice?: string;
+  question?: { text: string; options: QuizOption[] };
+  solution?: { answer: string; explanation: string };
+  players: {
+    name: string;
+    score: number;
+    connected: boolean;
+    answered: boolean;
+    me: boolean;
+    host: boolean;
+  }[];
+};
+
+// Only the host owns the paper. Public snapshots never include reconnect keys.
+export class Game {
+  private paper: QuizCategory;
+  readonly members = new Map<string, Member>();
+  phase: Phase = "lobby";
+  index = 0;
+  deadline = 0;
+  constructor(paper: QuizCategory, name: string) {
+    this.paper = paper;
+    this.members.set(HOST, { name, score: 0, connected: true });
+  }
+
+  join(key: string, name: string) {
+    if (!key || key === HOST || !name.trim() || name.length > 24)
+      return "Enter a nickname of up to 24 characters.";
+    const previous = this.members.get(key);
+    if (previous) {
+      previous.connected = true;
+      return;
+    }
+    if (this.phase !== "lobby") return "This game has already started.";
+    if (this.members.size >= LIMIT) return "This group is full.";
+    if (
+      [...this.members.values()].some(
+        (m) => m.name.toLowerCase() === name.trim().toLowerCase(),
+      )
+    )
+      return "That nickname is taken. Try another.";
+    this.members.set(key, { name: name.trim(), score: 0, connected: true });
+  }
+
+  leave(key: string) {
+    const member = this.members.get(key);
+    if (!member || key === HOST) return;
+    if (this.phase === "lobby") this.members.delete(key);
+    else member.connected = false;
+  }
+
+  advance(now = Date.now()) {
+    if (this.phase === "lobby" && this.members.size < 2) return;
+    if (this.phase === "results") return;
+    if (this.phase === "question") {
+      const correct = this.paper.questions[this.index].correctAnswer;
+      for (const m of this.members.values())
+        if (m.choice === correct) m.score++;
+      this.phase = "review";
+      return;
+    }
+    if (this.phase === "review") {
+      if (this.index + 1 === this.paper.questions.length) {
+        this.phase = "results";
+        return;
+      }
+      this.index++;
+    }
+    for (const m of this.members.values()) delete m.choice;
+    this.phase = "question";
+    this.deadline =
+      now + Math.max(5, Math.min(600, this.paper.timePerQuestion || 30)) * 1000;
+  }
+
+  answer(key: string, index: number, value: string, now = Date.now()) {
+    const member = this.members.get(key);
+    if (
+      !member?.connected ||
+      member.choice ||
+      this.phase !== "question" ||
+      index !== this.index ||
+      now >= this.deadline
+    )
+      return false;
+    if (!this.paper.questions[index].options.some((o) => o.id === value))
+      return false;
+    member.choice = value;
+    if ([...this.members.values()].every((m) => !m.connected || m.choice))
+      this.advance(now);
+    return true;
+  }
+
+  snapshot(key: string, now = Date.now()): Snapshot {
+    const q = this.paper.questions[this.index];
+    const players = [...this.members]
+      .map(([id, m]) => ({
+        name: m.name,
+        score: m.score,
+        connected: m.connected,
+        answered: !!m.choice,
+        me: id === key,
+        host: id === HOST,
+      }))
+      .sort((a, b) => b.score - a.score);
+    return {
+      title: this.paper.name,
+      phase: this.phase,
+      index: this.index,
+      total: this.paper.questions.length,
+      timeLeft:
+        this.phase === "question" ? Math.max(0, this.deadline - now) : 0,
+      question:
+        this.phase === "question" || this.phase === "review"
+          ? {
+              text: q.question,
+              options: q.options.map(({ id, text }) => ({ id, text })),
+            }
+          : undefined,
+      solution:
+        this.phase === "review"
+          ? { answer: q.correctAnswer, explanation: q.explanation }
+          : undefined,
+      choice: this.members.get(key)?.choice,
+      players,
+    };
+  }
+}

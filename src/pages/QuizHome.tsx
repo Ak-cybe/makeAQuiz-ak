@@ -6,6 +6,7 @@ import { useQuizProgress } from "@/hooks/useQuizProgress";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { LandingPage } from "./LandingPage";
 import { endpoint } from "@/classroom/api";
+import { GroupQuiz } from "@/group/GroupQuiz";
 import { Classroom } from "@/classroom/Classroom";
 import { EnhancedCategoryCard } from "@/components/quiz/EnhancedCategoryCard";
 import { EnhancedStatsCard } from "@/components/quiz/EnhancedStatsCard";
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import amreshImage from "@/assets/amresh-singh.jpg";
 import {
+  Users,
   Brain,
   Trophy,
   Flame,
@@ -35,12 +37,15 @@ import {
   Home,
 } from "lucide-react";
 
-type QuizView = "landing" | "home" | "playing" | "results" | "creator";
+type QuizView = "group" | "landing" | "home" | "playing" | "results" | "creator";
 
 export function QuizHome() {
   const [started, setStarted] = useLocalStorage<string[]>("practice-started", []);
   const [drill,setDrill] = useState(false);
-  const [currentView, setCurrentView] = useState<QuizView>("landing");
+  const [currentView, setCurrentView] = useState<QuizView>(/^#group(?:=|$)/.test(location.hash) ? "group" : "landing");
+  const [groupCreator, setGroupCreator] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [groupId, setGroupId] = useState<string>();
   const [selectedCategory, setSelectedCategory] = useState<QuizCategory | null>(null);
   const [lastAttempt, setLastAttempt] = useState<QuizAttempt | null>(null);
   const [customQuizzes, setCustomQuizzes] = useLocalStorage<QuizCategory[]>("custom-quizzes", []);
@@ -136,6 +141,12 @@ export function QuizHome() {
 
   const handleSaveQuiz = (newQuiz: QuizCategory) => {
     setCustomQuizzes([...customQuizzes, newQuiz]);
+    if (groupCreator) {
+      setGroupId(newQuiz.id);
+      setGroupCreator(false);
+      setCurrentView("group");
+      return;
+    }
     setCurrentView("home");
   };
 
@@ -144,6 +155,11 @@ export function QuizHome() {
   };
 
   const handleCloseCreator = () => {
+    if (groupCreator) {
+      setGroupCreator(false);
+      setCurrentView("group");
+      return;
+    }
     setCurrentView("home");
   };
 
@@ -155,6 +171,12 @@ export function QuizHome() {
     location.hash = route;
     setCurrentView("landing");
   };
+
+  if (currentView === "group") {
+    return <GroupQuiz quizzes={customQuizzes} selected={groupId} initialName={groupName}
+      create={(name) => { setGroupName(name); setGroupCreator(true); handleOpenCreator(); }}
+      exit={() => { setGroupName(""); history.replaceState(null, "", location.pathname); setCurrentView("home"); }} />;
+  }
 
   // Render Landing Page
   if (currentView === "landing") {
@@ -237,6 +259,7 @@ export function QuizHome() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" className="bg-white/10 hover:bg-white/20 text-white hover:text-white" onClick={() => {window.scrollTo(0,0); setCurrentView("group");}}><Users className="mr-2 h-4 w-4" />Group Quiz</Button>
               <Button variant="ghost" className="bg-white/10 hover:bg-white/20 text-white hover:text-white" onClick={() => openClassroom("my")}>My Quizzes</Button>
               {endpoint && <>
                 <Button variant="ghost" className="bg-white/10 hover:bg-white/20 text-white hover:text-white" onClick={() => openClassroom("enter")}>Join Test</Button>

@@ -4,6 +4,14 @@
 
 Create MCQs by pasting text or uploading a CSV file. Use the built-in practice library, check explanations and retry mistakes. Practice quizzes and history live in this browser. A revision round does not replace a full quiz score.
 
+## Play a live group quiz
+
+1. Open [Group Quiz](https://ak-cybe.github.io/makeAQuiz-ak/#group) or choose **Get Started Free → Group Quiz**. Enter a nickname. Pick a saved quiz or use **Create a new quiz** to paste questions or upload a CSV.
+2. Choose **Create group**. Share the eight-character code or **Copy invite link** with friends. Everyone can use **Join with code** and a unique nickname. Keep the host tab open and in the foreground.
+3. With 2–12 players including the host, press **Start quiz**. New players can join only before the start. An existing guest can rejoin from the same tab while the host remains online. Each first answer locks. Correct answers earn one point. The host advances after the group reviews each answer. The final leaderboard includes ties.
+
+This casual mode needs internet and supports static GitHub Pages without the classroom API. [PeerJS](https://peerjs.com/client/getting-started) uses its public signalling server to connect browsers over WebRTC. Networks that block peer connections or a signalling outage may prevent joining. Only share codes with trusted players. Peers can see network information, nicknames and scores. The host controls the questions, timing and scoring. Closing or refreshing the host tab ends the room. Group scores are temporary. Use the classroom mode for teacher-managed tests.
+
 ## Run locally
 
 Use Node.js 24 and npm. From a clean checkout, run `npm ci`. Run `npm run api` in one terminal and `npm run dev` in another. Open [the local site](http://127.0.0.1:8080/makeAQuiz-ak/). The API binds to loopback on port 8787. Vite proxies requests to it. Local practice also works without the API.
@@ -34,7 +42,7 @@ Open **My Quizzes**, choose a local quiz and select **Create practice link**. Co
 
 ## Classroom setup
 
-GitHub Pages serves static files. Without an API URL, the hosted build offers personal practice and local quiz previews. The classroom UI is enabled by a configured API. The client and server code are open source. The hosted option uses Cloudflare's free tiers. There is no automatic paid fallback in this project.
+GitHub Pages serves static files. Without an API URL, the hosted build offers personal practice, practice links, live group quizzes and local quiz previews. The classroom UI is enabled by a configured API. The client and server code are open source. The hosted option uses Cloudflare's free tiers. There is no automatic paid fallback in this project.
 
 1. Use a free Cloudflare account, run `npx wrangler@4 login`, then create a D1 database with `npx wrangler@4 d1 create makeaquiz`. For an existing database, use its ID.
 2. Copy `wrangler.example.json` to `wrangler.json`. Set the database ID and the exact frontend origin without the path. Keep the DB binding named `DB`. Choose a unique Worker name for your account.
