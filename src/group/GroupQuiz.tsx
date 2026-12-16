@@ -537,7 +537,10 @@ export function GroupQuiz({
                 <p>Keep this tab open while connecting.</p>
                 <Button
                   variant="outline"
-                  onClick={() => setSettings(undefined)}
+                  onClick={() => {
+                    setStatus("");
+                    setSettings(undefined);
+                  }}
                 >
                   Cancel
                 </Button>

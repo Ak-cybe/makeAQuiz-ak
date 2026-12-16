@@ -34,6 +34,89 @@ function join(name: string) {
 
 afterEach(() => vi.useRealTimers());
 
+it("retries a stalled host without keeping the old peer or creating a second room", () => {
+  vi.useFakeTimers();
+  const listener = { state: vi.fn(), error: vi.fn(), status: vi.fn() };
+  const room = connect(
+    { code: "ABCDEF23", name: "Host", quiz: quizCategories[0], identity: "host" },
+    listener,
+  );
+  const stalled = peer.current!;
+  vi.advanceTimersByTime(26000);
+  expect(listener.error).not.toHaveBeenCalled();
+  expect(peer.current).not.toBe(stalled);
+  stalled.emit("open");
+  peer.current!.emit("open");
+  vi.advanceTimersByTime(90000);
+  expect(listener.state).toHaveBeenCalledTimes(1);
+  expect(listener.error).not.toHaveBeenCalled();
+  room.close();
+});
+
+it("stops after two setup retries and reports a single error", () => {
+  vi.useFakeTimers();
+  const listener = { state: vi.fn(), error: vi.fn(), status: vi.fn() };
+  const room = connect({ code: "ABCDEF23", name: "Guest", identity: crypto.randomUUID() }, listener);
+  vi.advanceTimersByTime(180000);
+  expect(listener.status).toHaveBeenCalledTimes(2);
+  expect(listener.error).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+  room.close();
+});
+
+it("cancels pending retries and never retries a rejected code", () => {
+  vi.useFakeTimers();
+  const settings = { code: "ABCDEF23", name: "Guest", identity: crypto.randomUUID() };
+  const listener = { state: vi.fn(), error: vi.fn(), status: vi.fn() };
+  const room = connect(settings, listener);
+  const first = peer.current!;
+  first.emit("error", {type: "network"});
+  expect(listener.status).toHaveBeenCalledTimes(1);
+  room.close();
+  vi.advanceTimersByTime(5000);
+  expect(peer.current).toBe(first);
+  expect(listener.error).not.toHaveBeenCalled();
+  const second = connect(settings, listener);
+  peer.current!.emit("error", {type: "peer-unavailable"});
+  expect(listener.error).toHaveBeenCalledWith(expect.stringMatching(/Room not found/));
+  expect(vi.getTimerCount()).toBe(0);
+  second.close();
+});
+
+it("gives WebRTC its own deadline after slow signalling and waits for the guest handshake", () => {
+  vi.useFakeTimers();
+  const listener = { state: vi.fn(), error: vi.fn(), status: vi.fn() };
+  const room = connect({ code: "ABCDEF23", name: "Guest", identity: crypto.randomUUID() }, listener);
+  const guest = peer.current as unknown as EventEmitter & { connect: ReturnType<typeof vi.fn> };
+  vi.advanceTimersByTime(14000);
+  guest.emit("open");
+  vi.advanceTimersByTime(15000);
+  const conn = guest.connect.mock.results[0].value;
+  conn.emit("open");
+  expect(listener.error).not.toHaveBeenCalled();
+  expect(peer.current).toBe(guest);
+  expect(conn.send).toHaveBeenCalledWith(expect.objectContaining({type:"hello"}));
+  room.close();
+});
+
+it("does not drop a guest while a busy host is negotiating the data channel", () => {
+  vi.useFakeTimers();
+  const state = vi.fn();
+  const room = connect(
+    { code: "ABCDEF23", name: "Host", identity: "host", quiz: quizCategories[0] },
+    { state, error: vi.fn(), status: vi.fn() },
+  );
+  peer.current!.emit("open");
+  const guest = Object.assign(new EventEmitter(), { open: true, send: vi.fn(), close: vi.fn() });
+  peer.current!.emit("connection", guest);
+  vi.advanceTimersByTime(16000);
+  expect(guest.close).not.toHaveBeenCalled();
+  guest.emit("open");
+  guest.emit("data", { type:"hello", key:crypto.randomUUID(), name:"Guest" });
+  expect(state.mock.lastCall![0].players).toHaveLength(2);
+  room.close();
+});
+
 it("releases a lobby seat on leave or prolonged disconnect, preserving brief reconnects", () => {
   vi.useFakeTimers();
   const state = vi.fn();

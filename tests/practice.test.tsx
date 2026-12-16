@@ -31,6 +31,26 @@ describe('practice screens',()=>{
  })
 })
 
+it("saves emoji, Markdown and multiline explanations while allowing missing ones", () => {
+  const save = vi.fn();
+  render(<QuizCreator onSaveQuiz={save} onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText(/Quiz Name/), {target:{value:"Quiz"}});
+  const text = [
+    "Q1. Two plus two?\nA. 3\nB. 4\nAnswer: B ✓ – Four\n\n💡 Explanation: Four.\n- Two pairs",
+    "Q2. One plus one?\nA. 2\nB. 3\nAnswer: A\n**Explanation:**\nA pair.",
+    "Q3. Three plus three?\nA. 6 ✓\nB. 7\n**Explanation** = Two threes.",
+    "Q4. Two times two?\nA. 4 ✓\nB. 8",
+  ].join("\n\n");
+  fireEvent.change(screen.getByLabelText(/Paste quiz questions/), {target:{value:text}});
+  fireEvent.click(screen.getByRole("button", {name:/Save Quiz/}));
+  expect(save.mock.calls[0][0].questions).toMatchObject([
+    { correctAnswer:"B", explanation:"Four. - Two pairs" },
+    { correctAnswer:"A", explanation:"A pair." },
+    { correctAnswer:"A", explanation:"Two threes." },
+    { correctAnswer:"A", explanation:"No explanation provided." },
+  ]);
+});
+
 it("rejects missing and duplicate choices instead of inventing blank answers", () => {
   const save = vi.fn();
   render(<QuizCreator onSaveQuiz={save} onClose={() => {}} />);

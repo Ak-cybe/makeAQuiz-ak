@@ -80,14 +80,15 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
             continue;
           }
 
-          // Check for explanation
-          const explanationMatch = line.match(/^(?:Explanation|Explain|Reason|Why|व्याख्या)[\s:-]+(.+)/i);
+          // Pasted quizzes often decorate the label with a bulb or Markdown.
+          const label = line.replace(/^💡\uFE0F?\s*/, "").replace(/^\*\*([^*]+)\*\*/, "$1");
+          const explanationMatch = label.match(/^(?:Explanation|Explain|Reason|Why|व्याख्या)[\s:=–-]+(.*)$/i);
           if (explanationMatch) {
             explanation = explanationMatch[1].trim();
             // Collect remaining lines as part of explanation
             for (let k = j + 1; k < lines.length; k++) {
               if (!lines[k].match(/^[([]?[A-Da-d][)\].:]/)) {
-                explanation += " " + lines[k];
+                explanation += (explanation ? " " : "") + lines[k];
               }
             }
             break;

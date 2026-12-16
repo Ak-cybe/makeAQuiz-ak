@@ -66,9 +66,52 @@ const view = z.object({
     .max(LIMIT),
 });
 
-// Only PeerJS connection setup uses the public signalling service.
-// Every player gets a separate reliable data channel to the host.
+const CHANNEL_TIMEOUT = 30000;
+const HELLO_TIMEOUT = 10000;
+const RETRIES = 2;
+
+// Only retry setup. Once a room is live, replacing the host would lose the game.
 export function connect(settings: Settings, listener: Listener) {
+  let retryTimer: number | undefined;
+  let retries = 0;
+  let closed = false;
+  function retry(reason: string) {
+    if (closed) return;
+    if (retries >= RETRIES) {
+      listener.error(reason);
+      return;
+    }
+    retries++;
+    listener.status(`Reconnecting… (${retries}/${RETRIES})`);
+    // Stagger retries when a whole class is joining at once.
+    retryTimer = window.setTimeout(() => {
+      if (closed) return;
+      try {
+        session = openSession(settings, listener, retry, 30000);
+      } catch {
+        listener.error(reason);
+      }
+    }, retries * 1000 + Math.random() * 1000);
+  }
+  let session = openSession(settings, listener, retry, 18000);
+  return {
+    close() {
+      closed = true;
+      clearTimeout(retryTimer);
+      session.close();
+    },
+    advance: (expected: Pick<Snapshot, "phase" | "index">) => session.advance(expected),
+    answer: (index: number, value: string) => session.answer(index, value),
+  };
+}
+
+// Signalling and WebRTC negotiation can each take several seconds.
+function openSession(
+  settings: Settings,
+  listener: Listener,
+  retry: (reason: string) => void,
+  signalTimeout: number,
+) {
   const { code, name, quiz, identity } = settings;
   const room = "makeaquiz-live-" + code.toLowerCase();
   const game = quiz ? new Game(quiz, name, settings.capacity) : null;
@@ -81,18 +124,18 @@ export function connect(settings: Settings, listener: Listener) {
   let ready = false;
   let clock: number | undefined;
   let pending: number | undefined;
-  const timeout = window.setTimeout(
-    () =>
-      fail(
-        "Connection timed out. Check the code, keep the host tab open and try another network.",
-      ),
-    25000,
+  let reconnectTimer: number | undefined;
+  let reconnectDelay = 1000;
+  let timeout = window.setTimeout(
+    () => interrupted("Could not connect to the group service. Check your internet connection and try again."),
+    signalTimeout,
   );
   function close() {
     if (ended) return;
     ended = true;
     if (host?.open) send(host, { type: "leave" });
     clearTimeout(timeout);
+    clearTimeout(reconnectTimer);
     clearTimeout(clock);
     clearTimeout(pending);
     peer.destroy();
@@ -103,6 +146,12 @@ export function connect(settings: Settings, listener: Listener) {
     close();
     listener.error(text);
   }
+  function interrupted(reason: string) {
+    if (ended) return;
+    if (ready) return fail(reason);
+    close();
+    retry(reason);
+  }
   function send(conn: DataConnection, payload: unknown) {
     if (!conn.open) return;
     try {
@@ -112,6 +161,7 @@ export function connect(settings: Settings, listener: Listener) {
     }
   }
   function update(snapshot: Snapshot) {
+    if (ended) return;
     ready = true;
     clearTimeout(timeout);
     listener.state(snapshot);
@@ -149,16 +199,22 @@ export function connect(settings: Settings, listener: Listener) {
     }
   }
   peer.on("connection", (c) => {
-    if (!game || guests.size >= LIMIT) {
+    if (ended || !game || guests.size >= LIMIT) {
       c.close();
       return;
     }
     let member = "";
     let disconnectTimer: number | undefined;
-    const handshake = window.setTimeout(() => {
+    // PeerJS emits "connection" before ICE negotiation completes.
+    let handshake = window.setTimeout(() => {
       if (!member) c.close();
-    }, 10000);
+    }, CHANNEL_TIMEOUT);
+    c.on("open", () => {
+      clearTimeout(handshake);
+      if (!member) handshake = window.setTimeout(() => c.close(), HELLO_TIMEOUT);
+    });
     c.on("data", (raw) => {
+      if (ended) return;
       const data = message.safeParse(raw);
       if (!data.success) return;
       const m = data.data;
@@ -207,18 +263,31 @@ export function connect(settings: Settings, listener: Listener) {
   });
   peer.on("open", () => {
     if (ended) return;
+    clearTimeout(reconnectTimer);
+    reconnectDelay = 1000;
     listener.status("");
     if (game) {
       broadcast();
       return;
     }
     if (host) return;
+    clearTimeout(timeout);
+    timeout = window.setTimeout(
+      () => interrupted("Could not reach the host. Keep the host tab open and try another network."),
+      CHANNEL_TIMEOUT,
+    );
     // BinaryPack splits large rosters and long questions into WebRTC-sized chunks.
     host = peer.connect(room, { reliable: true, serialization: "binary" });
     const connection = host;
-    connection.on("open", () =>
-      send(connection, { type: "hello", key: identity, name }),
-    );
+    connection.on("open", () => {
+      if (ended) return;
+      clearTimeout(timeout);
+      timeout = window.setTimeout(
+        () => interrupted("The host did not respond. Check that the room is still open."),
+        HELLO_TIMEOUT,
+      );
+      send(connection, { type: "hello", key: identity, name });
+    });
     connection.on("data", (raw) => {
       if (!raw || typeof raw !== "object" || !("type" in raw)) return;
       if (
@@ -239,16 +308,21 @@ export function connect(settings: Settings, listener: Listener) {
       }
     });
     connection.on("close", () =>
-      fail("The host disconnected. Rejoin if the room is still open."),
+      interrupted("The host disconnected. Rejoin if the room is still open."),
     );
     connection.on("error", () =>
-      fail("Could not reach the host. Check the code and your network."),
+      interrupted("Could not reach the host. Check the code and your network."),
     );
   });
   peer.on("disconnected", () => {
     if (ended) return;
+    if (!ready) return interrupted("Group service disconnected. Check your internet connection.");
     listener.status("Signalling disconnected. Trying to reconnect…");
-    if (!peer.destroyed) peer.reconnect();
+    clearTimeout(reconnectTimer);
+    reconnectTimer = window.setTimeout(() => {
+      if (!ended && !peer.destroyed && peer.disconnected) peer.reconnect();
+    }, reconnectDelay);
+    reconnectDelay = Math.min(15000, reconnectDelay * 2);
   });
   peer.on("error", (err) => {
     if (ended) return;
@@ -262,6 +336,8 @@ export function connect(settings: Settings, listener: Listener) {
       );
       return;
     }
+    if (!ready && ["network", "socket-error", "socket-closed", "server-error", "webrtc", "disconnected"].includes(err.type))
+      return interrupted("Group connection failed. Allow WebRTC and check your internet connection.");
     if (!ready || peer.destroyed)
       fail(
         "Group connection failed. Allow WebRTC and check your internet connection.",
