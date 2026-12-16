@@ -96,11 +96,23 @@ export function parseCSVContent(csvContent: string): CSVParseResult {
   const errors: string[] = [];
   const questions: QuizQuestion[] = [];
 
-  // Split into lines and filter empty
-  const lines = csvContent
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+  // Quoted fields may contain commas, escaped quotes and physical line breaks.
+  const lines: string[] = [];
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < csvContent.length; i++) {
+    if (csvContent[i] === '"') {
+      if (quoted && csvContent[i + 1] === '"') i++;
+      else quoted = !quoted;
+    } else if (!quoted && csvContent[i] === "\n") {
+      const row = csvContent.slice(start, i).trim();
+      if (row) lines.push(row);
+      start = i + 1;
+    }
+  }
+  if (quoted) return {questions: [], errors: ["Missing closing quote in CSV."], totalRows: 0};
+  const last = csvContent.slice(start).trim();
+  if (last) lines.push(last);
 
   if (lines.length < 2) {
     return { questions: [], errors: ["CSV file must have a header row and at least one data row."], totalRows: 0 };
@@ -137,17 +149,11 @@ export function parseCSVContent(csvContent: string): CSVParseResult {
     const fields = parseCSVLine(lines[i]);
     const rowNumber = i + 1;
 
-    // Skip rows with insufficient fields
-    if (fields.length < 6) {
-      errors.push(`Row ${rowNumber}: Not enough columns (found ${fields.length}, need at least 6).`);
-      continue;
-    }
-
     const questionText = fields[columnMap.question]?.trim();
     const optionA = fields[columnMap.optionA]?.trim();
     const optionB = fields[columnMap.optionB]?.trim();
-    const optionC = columnMap.optionC !== -1 ? fields[columnMap.optionC]?.trim() : "-";
-    const optionD = columnMap.optionD !== -1 ? fields[columnMap.optionD]?.trim() : "-";
+    const optionC = columnMap.optionC !== -1 ? fields[columnMap.optionC]?.trim() : "";
+    const optionD = columnMap.optionD !== -1 ? fields[columnMap.optionD]?.trim() : "";
     const correctAnswerRaw = fields[columnMap.correctAnswer]?.trim();
     const points = columnMap.points !== -1 ? parseInt(fields[columnMap.points] || "1", 10) : 1;
 
@@ -170,15 +176,20 @@ export function parseCSVContent(csvContent: string): CSVParseResult {
       continue;
     }
 
+    const options = [
+      { id: "A", text: optionA },
+      { id: "B", text: optionB },
+      { id: "C", text: optionC },
+      { id: "D", text: optionD },
+    ].filter((option) => !!option.text);
+    if (!options.some((option) => option.id === normalizedAnswer)) {
+      errors.push("Row " + rowNumber + ": The correct option is empty.");
+      continue;
+    }
     questions.push({
       id: questions.length + 1,
       question: questionText,
-      options: [
-        { id: "A", text: optionA || "-" },
-        { id: "B", text: optionB || "-" },
-        { id: "C", text: optionC || "-" },
-        { id: "D", text: optionD || "-" },
-      ],
+      options,
       correctAnswer: normalizedAnswer,
       explanation: `Points: ${isNaN(points) ? 1 : points}`,
     });

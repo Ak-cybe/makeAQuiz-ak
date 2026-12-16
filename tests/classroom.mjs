@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execute } from "../server/worker.ts";
+import worker, { execute } from "../server/worker.ts";
 import { database } from "../server/sqlite.mjs";
 const random = () => crypto.randomUUID().replaceAll("-", "");
 const student = (roll = "001") => ({
@@ -148,4 +148,51 @@ test("100 simultaneous students, 3000 saves and 100 submissions in isolated SQLi
   const { rows } = await manage("dashboard");
   assert.equal(rows.length, 100);
   assert.ok(rows.every((r) => r.done && r.score === 30));
+});
+
+test("malformed, oversized and non-JSON requests are client errors", async (t) => {
+  const DB = database();
+  t.after(() => DB.close());
+  const request = (body, type = "application/json") =>
+    worker.fetch(new Request("https://example.test/api", {
+      method: "POST", headers: { "Content-Type": type }, body,
+    }), { DB, SITE_ORIGIN: "https://example.test" });
+  assert.equal((await request("{")).status, 400);
+  assert.equal((await request("x".repeat(450001))).status, 413);
+  assert.equal((await request("{}", "application/json-other")).status, 415);
+  const published = await request(JSON.stringify({action: "publish", data: paper}), "application/json; charset=utf-8");
+  assert.equal(published.status, 200);
+  assert.equal(published.headers.get("cache-control"), "no-store");
+});
+
+test("invalid timers and duplicate decisions cannot be silently accepted", async (t) => {
+  const {create, join, sync, manage, advance} = await setup(t);
+  await assert.rejects(create({ deadline: 0 }));
+  const code = await create({ duration: 60000 });
+  const guest = student();
+  await join(code, guest);
+  advance(61000);
+  await sync(guest, 1, { 1: "B" });
+  const id = (await manage("dashboard")).rows[0].id;
+  const results = await Promise.allSettled([manage("accept",code,id),manage("reject",code,id)]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+});
+
+test("teacher actions stay scoped and students only receive released content", async t => {
+  const {call, manage, create, join, sync} = await setup(t);
+  const other = await call("publish", "", "", paper);
+  const code = await create();
+  const s = student();
+  await join(code, s);
+  await assert.rejects(call("end", other.admin, code));
+  await assert.rejects(call("release", other.admin, code, 7));
+  await assert.rejects(call("result", s.result));
+  await assert.rejects(sync(s, 1, {1: "D"}));
+  await sync(s, 1, {1: "B"}, true);
+  const privateResult = await call("result", s.result);
+  assert.equal(privateResult.score, null);
+  assert.deepEqual(privateResult.questions, []);
+  await manage("release", code, 1);
+  assert.equal((await call("result", s.result)).score, 1);
+  assert.equal((await call("dashboard", other.admin)).rows.length, 0);
 });

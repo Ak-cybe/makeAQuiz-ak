@@ -68,7 +68,11 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
   };
 
   const handleSelectAnswer = (optionId: string) => {
-    if (isAnswered) return;
+    if (isAnswered || isPaused) return;
+    if (Date.now() - questionStartTime >= category.timePerQuestion * 1000) {
+      handleTimeUp();
+      return;
+    }
 
     const timeTaken = Math.round((Date.now() - questionStartTime) / 1000);
     const isCorrect = optionId === currentQuestion.correctAnswer;

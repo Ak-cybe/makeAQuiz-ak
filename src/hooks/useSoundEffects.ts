@@ -7,7 +7,13 @@ export function useSoundEffects() {
 
   const getAudioContext = useCallback(() => {
     if (!audioContextRef.current) {
-      audioContextRef.current = new (window.AudioContext || (window as Window & {webkitAudioContext?: typeof AudioContext}).webkitAudioContext)();
+      const Audio = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Audio) return null;
+      try {
+        audioContextRef.current = new Audio();
+      } catch {
+        return null;
+      }
     }
     return audioContextRef.current;
   }, []);
@@ -20,6 +26,7 @@ export function useSoundEffects() {
     delay: number = 0
   ) => {
     const ctx = getAudioContext();
+    if (!ctx || ctx.state === "closed") return;
     
     const oscillator = ctx.createOscillator();
     const gainNode = ctx.createGain();

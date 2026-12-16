@@ -345,7 +345,7 @@ export async function execute(db: Database, body: unknown, now = Date.now()) {
       })
       .parse(data);
     check(
-      !b.deadline || (!b.duration && b.deadline > Math.max(now, b.start)),
+      b.deadline === null || (!b.duration && b.deadline > Math.max(now, b.start)),
       "Choose a future deadline after the start.",
     );
     const join = token().slice(0, 10);
@@ -403,15 +403,39 @@ export async function execute(db: Database, body: unknown, now = Date.now()) {
       await sql("UPDATE attempts SET retry=1 WHERE id=?", a.id).run();
     else {
       check(a.decision === "pending", "Already reviewed.");
-      await sql(
+      const reviewed = await sql(
         "UPDATE attempts SET answers=?,decision=? WHERE id=? AND decision='pending'",
         action === "accept" ? a.late : a.answers,
         action === "accept" ? "approved" : "rejected",
         a.id,
       ).run();
+      check(reviewed.meta.changes, "Already reviewed.");
     }
   } else throw new Invalid("Unknown action");
   return { ok: true };
+}
+export const MAX_BODY_BYTES = 450000;
+async function readBody(request: Request): Promise<string | null> {
+  if (Number(request.headers.get("Content-Length")) > MAX_BODY_BYTES) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let raw = "";
+  let size = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) return raw + decoder.decode();
+      size += part.value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      raw += decoder.decode(part.value, {stream: true});
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
 export default {
   async fetch(request: Request, env: Env) {
@@ -423,13 +447,14 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, { headers });
     try {
-      check(
-        request.method === "POST" &&
-          request.headers.get("Content-Type")?.startsWith("application/json"),
-        "Expected JSON",
-      );
-      const raw = await request.text();
-      check(raw.length <= 450000, "Quiz too large.");
+      if (request.method !== "POST")
+        return Response.json({error: "POST required."}, {status: 405, headers});
+      const type = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+      if (type !== "application/json")
+        return Response.json({error: "Expected JSON"}, {status: 415, headers});
+      const raw = await readBody(request);
+      if (raw === null)
+        return Response.json({error: "Quiz too large."}, {status: 413, headers});
       return Response.json(await execute(env.DB, JSON.parse(raw)), { headers });
     } catch (e) {
       const message =
@@ -441,7 +466,7 @@ export default {
       return Response.json(
         { error: message },
         {
-          status: e instanceof Invalid || e instanceof z.ZodError ? 400 : 503,
+          status: e instanceof Invalid || e instanceof z.ZodError || e instanceof SyntaxError ? 400 : 503,
           headers,
         },
       );

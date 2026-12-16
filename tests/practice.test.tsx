@@ -30,3 +30,29 @@ describe('practice screens',()=>{
   expect(complete.mock.calls[0][1]).toEqual(2)
  })
 })
+
+it("rejects missing and duplicate choices instead of inventing blank answers", () => {
+  const save = vi.fn();
+  render(<QuizCreator onSaveQuiz={save} onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText(/Quiz Name/), {target:{value:"Quiz"}});
+  for (const value of [
+    "1. Which option?\nA) First\nB) Second\nAnswer: D",
+    "1. Which option?\nA) First\nA) Second\nAnswer: A",
+  ]) {
+    fireEvent.change(screen.getByLabelText(/Paste quiz questions/), {target:{value}});
+    expect(screen.queryByRole("button", { name:/Save Quiz/ })).not.toBeInTheDocument();
+  }
+});
+
+it("requires the displayed whole-second timer range before saving", () => {
+  render(<QuizCreator onSaveQuiz={vi.fn()} onClose={() => {}} />);
+  fireEvent.change(screen.getByLabelText(/Quiz Name/), {target:{value:"Test"}});
+  fireEvent.change(screen.getByLabelText(/Paste quiz questions/), {target:{value:"1. Two plus two?\nA) 3\nB) 4\nAnswer: B"}});
+  const timer = screen.getByLabelText(/Time per Question/);
+  for (const value of ["", "9", "121", "11.5"]) {
+    fireEvent.change(timer, {target:{value}});
+    expect(screen.getByRole("button",{name:/Save Quiz/})).toBeDisabled();
+  }
+  fireEvent.change(timer, {target:{value:"30"}});
+  expect(screen.getByRole("button",{name:/Save Quiz/})).toBeEnabled();
+});

@@ -15,29 +15,41 @@ export function useTimer({ initialTime, onTimeUp, isActive }: UseTimerProps) {
     onTimeUpRef.current = onTimeUp;
   }, [onTimeUp]);
 
-  // Reset timer when initialTime changes
-  useEffect(() => {
-    setTimeRemaining(initialTime);
+  const remainingMs = useRef(initialTime * 1000);
+  const lastTick = useRef(0);
+  const resetTimer = useCallback((newTime?: number) => {
+    const seconds = newTime ?? initialTime;
+    remainingMs.current = seconds * 1000;
+    lastTick.current = Date.now();
+    setTimeRemaining(seconds);
   }, [initialTime]);
 
-  // Timer countdown — depends only on isActive to avoid recreation
+  useEffect(() => { resetTimer(); }, [resetTimer]);
+
+  // Subtract elapsed time, including delayed background ticks. Pause keeps
+  // the fractional second so repeated pauses cannot extend the countdown.
   useEffect(() => {
     if (!isActive) return;
-
+    lastTick.current = Date.now();
+    function updateClock() {
+      const now = Date.now();
+      const elapsed = Math.max(0, now - lastTick.current);
+      remainingMs.current = Math.max(0, remainingMs.current - elapsed);
+      lastTick.current = now;
+    }
     const interval = setInterval(() => {
-      setTimeRemaining(prev => Math.max(0, prev - 1));
-    }, 1000);
-
-    return () => clearInterval(interval);
+      updateClock();
+      setTimeRemaining(Math.ceil(remainingMs.current / 1000));
+    }, 200);
+    return () => {
+      clearInterval(interval);
+      updateClock();
+    };
   }, [isActive]);
 
   useEffect(() => {
     if (isActive && timeRemaining === 0) onTimeUpRef.current();
   }, [isActive, timeRemaining]);
-
-  const resetTimer = useCallback((newTime?: number) => {
-    setTimeRemaining(newTime ?? initialTime);
-  }, [initialTime]);
 
   const pauseTimer = useCallback(() => {
     // Timer is paused by setting isActive to false from parent

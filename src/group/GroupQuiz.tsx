@@ -56,7 +56,9 @@ export function GroupQuiz({
   const [quizId, setQuizId] = useState(selected || available[0]?.id);
   const [code, setCode] = useState(initial);
   const [name, setName] = useState(initialName || "");
-  const [capacity, setCapacity] = useState(initialCapacity);
+  const [size, setSize] = useState(String(initialCapacity));
+  const capacity = Number(size);
+  const validSize = Number.isInteger(capacity) && capacity >= 2 && capacity <= LIMIT;
   const [hosting, setHosting] = useState(!initial);
   const [settings, setSettings] = useState<Settings>();
   const [screen, setScreen] = useState<Snapshot>();
@@ -134,6 +136,10 @@ export function GroupQuiz({
     setError("");
     if (!name.trim()) {
       setError("Enter a nickname.");
+      return;
+    }
+    if (hosting && !validSize) {
+      setError(`Enter a whole number from 2 to ${LIMIT}.`);
       return;
     }
     const pin = hosting ? roomCode() : normalizeCode(code);
@@ -256,24 +262,28 @@ export function GroupQuiz({
                     ))}
                   </select>
                 </label>
-                <button type="button" onClick={() => create(name, capacity)}>
+                <button type="button" onClick={() => create(name, validSize ? capacity : initialCapacity)}>
                   <Plus /> Create a new quiz
                 </button>
                 <label>
                   Total players (including you)
-                  <select
-                    value={capacity}
-                    onChange={(e) => setCapacity(Number(e.target.value))}
-                  >
-                    {Array.from({ length: LIMIT - 1 }, (_, i) => i + 2).map((n) => (
-                      <option value={n} key={n}>
-                        {n} players
-                      </option>
-                    ))}
-                  </select>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={2}
+                    max={LIMIT}
+                    step={1}
+                    required
+                    aria-describedby="group-size-hint"
+                    value={size}
+                    onChange={(e) => setSize(e.target.value)}
+                  />
                 </label>
-                <p>
-                  Invite up to {capacity - 1} {capacity === 2 ? "friend" : "friends"}.
+                <p id="group-size-hint">
+                  Enter 2–{LIMIT} players.{" "}
+                  {validSize && (
+                    <>Invite up to {capacity - 1} {capacity === 2 ? "friend" : "friends"}. </>
+                  )}
                   You can start as soon as one joins. Keep this tab open.
                   Everyone gets{" "}
                   {Math.max(5, Math.min(600, quiz?.timePerQuestion || 30))}{" "}

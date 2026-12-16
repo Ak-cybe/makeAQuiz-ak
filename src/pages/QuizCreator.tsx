@@ -95,23 +95,19 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
         }
 
         // Validate we have enough data
-        if (questionText && options.length >= 2 && correctAnswer) {
-          // Ensure we have 4 options (pad if needed)
-          while (options.length < 4) {
-            const nextId = String.fromCharCode(65 + options.length); // A=65, B=66, etc.
-            options.push({ id: nextId, text: "-" });
-          }
-
+        const ids = new Set(options.map((option) => option.id));
+        if (questionText && options.length >= 2 && ids.size === options.length &&
+            ids.has(correctAnswer) && options.every((option) => option.text)) {
           questions.push({
             id: questions.length + 1,
             question: questionText,
-            options: options.slice(0, 4),
+            options,
             correctAnswer,
             explanation: explanation || "No explanation provided.",
           });
         }
       } catch (e) {
-        console.error("Error parsing question block:", block, e);
+        if (import.meta.env.DEV) console.error("Unable to parse a question", e);
       }
     }
 
@@ -151,7 +147,9 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
   const activeQuestions = activeTab === "csv" ? csvQuestions : parsedQuestions;
   const activeQuestionCount = activeQuestions.length;
 
+  const validTime = Number.isInteger(timePerQuestion) && timePerQuestion >= 10 && timePerQuestion <= 120;
   const handleSave = () => {
+    if (!validTime) return;
     // Validation
     if (!categoryName.trim()) {
       toast({
@@ -315,10 +313,12 @@ Answer: B`;
                     id="timePerQuestion"
                     type="number"
                     min={10}
+                    aria-invalid={!validTime}
                     max={120}
                     value={timePerQuestion}
                     onChange={(e) => setTimePerQuestion(Number(e.target.value))}
                   />
+                  {!validTime && <p role="alert" className="text-sm text-destructive">Use a whole number from 10 to 120 seconds.</p>}
                 </div>
               </div>
               <div className="space-y-2">
@@ -475,7 +475,7 @@ Answer: B`;
               onClick={handleSave}
               size="lg"
               className="flex-1 gradient-primary text-white border-0 h-12 text-base font-bold shadow-lg hover:shadow-xl transition-shadow"
-              disabled={activeQuestionCount === 0}
+              disabled={activeQuestionCount === 0 || !validTime}
               id="save-quiz-button"
             >
               <Save className="h-5 w-5 mr-2" />

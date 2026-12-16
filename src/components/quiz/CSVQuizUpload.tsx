@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -45,11 +45,18 @@ export function CSVQuizUpload({ onQuestionsLoaded }: CSVQuizUploadProps) {
   const [currentPage, setCurrentPage] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const readVersion = useRef(0);
+  useEffect(() => () => { readVersion.current++; }, []);
+
   const processFile = useCallback(
     async (file: File) => {
+      const version = ++readVersion.current;
+      setIsLoading(false);
+      setSelectedFile(null);
+      setParseResult(null);
       onQuestionsLoaded([]);
       // Validate file type
-      if (!file.name.endsWith(".csv") && file.type !== "text/csv") {
+      if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
         setParseResult({
           questions: [],
           errors: ["Please upload a valid CSV file."],
@@ -74,6 +81,7 @@ export function CSVQuizUpload({ onQuestionsLoaded }: CSVQuizUploadProps) {
 
       try {
         const content = await readFileAsText(file);
+        if (version !== readVersion.current) return;
         const result = parseCSVContent(content);
         setParseResult(result);
 
@@ -81,13 +89,14 @@ export function CSVQuizUpload({ onQuestionsLoaded }: CSVQuizUploadProps) {
           onQuestionsLoaded(result.questions);
         }
       } catch {
+        if (version !== readVersion.current) return;
         setParseResult({
           questions: [],
           errors: ["Failed to read file. Please try again."],
           totalRows: 0,
         });
       } finally {
-        setIsLoading(false);
+        if (version === readVersion.current) setIsLoading(false);
       }
     },
     [onQuestionsLoaded]
@@ -130,6 +139,8 @@ export function CSVQuizUpload({ onQuestionsLoaded }: CSVQuizUploadProps) {
   );
 
   const handleRemoveFile = useCallback(() => {
+    readVersion.current++;
+    setIsLoading(false);
     setSelectedFile(null);
     setParseResult(null);
     setCurrentPage(0);
@@ -422,13 +433,13 @@ export function CSVQuizUpload({ onQuestionsLoaded }: CSVQuizUploadProps) {
                                 {question.question}
                               </span>
                             </td>
-                            {question.options.map((option) => (
+                            {["A", "B", "C", "D"].map((id) => (
                               <td
-                                key={option.id}
+                                key={id}
                                 className="px-3 py-3 text-muted-foreground max-w-[140px]"
                               >
                                 <span className="line-clamp-2">
-                                  {option.text}
+                                  {question.options.find((option) => option.id === id)?.text ?? "—"}
                                 </span>
                               </td>
                             ))}

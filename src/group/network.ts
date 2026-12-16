@@ -76,6 +76,7 @@ export function connect(settings: Settings, listener: Listener) {
   let ended = false;
   let ready = false;
   let clock: number | undefined;
+  let pending: number | undefined;
   const timeout = window.setTimeout(
     () =>
       fail(
@@ -89,6 +90,7 @@ export function connect(settings: Settings, listener: Listener) {
     if (host?.open) send(host, { type: "leave" });
     clearTimeout(timeout);
     clearTimeout(clock);
+    clearTimeout(pending);
     peer.destroy();
     guests.clear();
   }
@@ -110,7 +112,19 @@ export function connect(settings: Settings, listener: Listener) {
     clearTimeout(timeout);
     listener.state(snapshot);
   }
+  // Coalesce bursts of joins and answers on larger hosts. Round changes
+  // still go out immediately, including a final answer that ends a round.
+  function notifyPlayers() {
+    if (!game || ended) return;
+    if (guests.size < 12 || (game.phase !== "lobby" && game.phase !== "question")) {
+      broadcast();
+      return;
+    }
+    pending ??= window.setTimeout(broadcast, 200);
+  }
   function broadcast() {
+    clearTimeout(pending);
+    pending = undefined;
     if (!game || ended) return;
     update(game.snapshot(HOST));
     for (const [id, c] of guests)
@@ -152,12 +166,12 @@ export function connect(settings: Settings, listener: Listener) {
         const old = guests.get(member);
         guests.set(member, c);
         old?.close();
-        broadcast();
+        notifyPlayers();
       } else if (m.type === "leave") {
         leave();
         c.close();
       } else if (m.type === "answer" && member && guests.get(member) === c) {
-        if (game.answer(member, m.index, m.value)) broadcast();
+        if (game.answer(member, m.index, m.value)) notifyPlayers();
         else send(c, { type: "state", view: game.snapshot(member) });
       }
     });
@@ -167,7 +181,7 @@ export function connect(settings: Settings, listener: Listener) {
       if (guests.get(member) !== c) return;
       guests.delete(member);
       game.leave(member);
-      broadcast();
+      notifyPlayers();
     };
     // Give a temporary loss of connectivity time to recover before freeing a seat.
     c.on("iceStateChanged", (state) => {
@@ -192,7 +206,8 @@ export function connect(settings: Settings, listener: Listener) {
       return;
     }
     if (host) return;
-    host = peer.connect(room, { reliable: true, serialization: "json" });
+    // BinaryPack splits large rosters and long questions into WebRTC-sized chunks.
+    host = peer.connect(room, { reliable: true, serialization: "binary" });
     const connection = host;
     connection.on("open", () =>
       send(connection, { type: "hello", key: identity, name }),

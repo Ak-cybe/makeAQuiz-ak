@@ -27,9 +27,9 @@ describe("student group quizzes", () => {
     expect(view.question).not.toHaveProperty("correctAnswer");
     expect(view.solution).toBeUndefined();
   });
-  it("frees a lobby spot on leave and allows only 12 participants", () => {
+  it("frees a lobby spot on leave and allows only 50 participants", () => {
     const g = new Game(quiz, "Host");
-    for (let i = 1; i < 12; i++)
+    for (let i = 1; i < 50; i++)
       expect(g.join("p" + i, "Player " + i)).toBeUndefined();
     expect(g.join("extra", "Guest")).toBeTruthy();
     g.leave("p1");
@@ -46,7 +46,7 @@ describe("student group quizzes", () => {
     expect(g.join("p2", "Two")).toBeUndefined();
   });
   it("rejects invalid capacities and lets the host start before filling up", () => {
-    for (const count of [1, 13, 2.5, NaN])
+    for (const count of [1, 51, 2.5, NaN])
       expect(() => new Game(quiz, "Host", count)).toThrow(RangeError);
     const g = new Game(quiz, "Host", 5);
     g.join("p1", "One");

@@ -14,7 +14,7 @@ export const roomCode = () =>
     (n) => alphabet[n % alphabet.length],
   ).join("");
 export const HOST = "host";
-export const LIMIT = 12;
+export const LIMIT = 50;
 
 type Member = {
   name: string;
@@ -139,7 +139,7 @@ export class Game {
         host: id === HOST,
       }))
       .sort((a, b) => b.score - a.score);
-    return {
+    const snapshot: Snapshot = {
       title: this.paper.name,
       capacity: this.capacity,
       phase: this.phase,
@@ -147,19 +147,19 @@ export class Game {
       total: this.paper.questions.length,
       timeLeft:
         this.phase === "question" ? Math.max(0, this.deadline - now) : 0,
-      question:
-        this.phase === "question" || this.phase === "review"
-          ? {
-              text: q.question,
-              options: q.options.map(({ id, text }) => ({ id, text })),
-            }
-          : undefined,
-      solution:
-        this.phase === "review"
-          ? { answer: q.correctAnswer, explanation: q.explanation }
-          : undefined,
-      choice: this.members.get(key)?.choice,
       players,
     };
+    // BinaryPack encodes undefined as null. Omit absent fields on the wire.
+    if (this.phase === "question" || this.phase === "review") {
+      snapshot.question = {
+        text: q.question,
+        options: q.options.map(({ id, text }) => ({ id, text })),
+      };
+    }
+    if (this.phase === "review")
+      snapshot.solution = { answer: q.correctAnswer, explanation: q.explanation };
+    const choice = this.members.get(key)?.choice;
+    if (choice) snapshot.choice = choice;
+    return snapshot;
   }
 }

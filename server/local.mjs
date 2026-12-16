@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import worker from "./worker.ts";
+import worker, { MAX_BODY_BYTES } from "./worker.ts";
 import { database } from "./sqlite.mjs";
 const env = {
   DB: database(process.env.QUIZ_DB || "classroom.sqlite"),
@@ -8,11 +8,13 @@ const env = {
 createServer(async (req, res) => {
   try {
     let raw = "";
+    let bytes = 0;
     req.setEncoding("utf8");
     for await (const chunk of req) {
       raw += chunk;
-      if (raw.length > 450000) {
-        res.writeHead(413).end();
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > MAX_BODY_BYTES) {
+        res.writeHead(413, { "Content-Type": "application/json", "Cache-Control":"no-store" }).end(JSON.stringify({ error:"Quiz too large." }));
         return;
       }
     }
