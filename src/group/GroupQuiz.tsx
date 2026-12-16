@@ -105,10 +105,16 @@ export function GroupQuiz({
         e.returnValue = true;
       }
     }
+    function onPageHide(event: PageTransitionEvent) {
+      channel.current?.close();
+      if (event.persisted) fail("This session was paused. Rejoin the room to continue.");
+    }
+    window.addEventListener("pagehide", onPageHide);
     window.addEventListener("beforeunload", beforeUnload);
     return () => {
       live = false;
       clearInterval(interval);
+      window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("beforeunload", beforeUnload);
       channel.current?.close();
       channel.current = undefined;

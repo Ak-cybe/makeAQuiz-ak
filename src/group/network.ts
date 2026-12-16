@@ -16,6 +16,7 @@ type Listener = {
   status: (text: string) => void;
 };
 const message = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("leave") }),
   z.object({
     type: z.literal("hello"),
     name: z.string().trim().min(1).max(24),
@@ -85,6 +86,7 @@ export function connect(settings: Settings, listener: Listener) {
   function close() {
     if (ended) return;
     ended = true;
+    if (host?.open) send(host, { type: "leave" });
     clearTimeout(timeout);
     clearTimeout(clock);
     peer.destroy();
@@ -131,6 +133,7 @@ export function connect(settings: Settings, listener: Listener) {
       return;
     }
     let member = "";
+    let disconnectTimer: number | undefined;
     const handshake = window.setTimeout(() => {
       if (!member) c.close();
     }, 10000);
@@ -150,18 +153,34 @@ export function connect(settings: Settings, listener: Listener) {
         guests.set(member, c);
         old?.close();
         broadcast();
+      } else if (m.type === "leave") {
+        leave();
+        c.close();
       } else if (m.type === "answer" && member && guests.get(member) === c) {
         if (game.answer(member, m.index, m.value)) broadcast();
         else send(c, { type: "state", view: game.snapshot(member) });
       }
     });
     const leave = () => {
+      clearTimeout(disconnectTimer);
       clearTimeout(handshake);
       if (guests.get(member) !== c) return;
       guests.delete(member);
       game.leave(member);
       broadcast();
     };
+    // Give a temporary loss of connectivity time to recover before freeing a seat.
+    c.on("iceStateChanged", (state) => {
+      clearTimeout(disconnectTimer);
+      if (state === "disconnected") {
+        disconnectTimer = window.setTimeout(() => {
+          leave();
+          c.close();
+        }, 8000);
+      } else if (state === "failed" || state === "closed") {
+        leave();
+      }
+    });
     c.on("close", leave);
     c.on("error", leave);
   });
