@@ -10,6 +10,8 @@ interface QuestionCardProps {
   totalQuestions: number;
   selectedAnswer: string | null;
   isAnswered: boolean;
+  locked?: boolean;
+  hint?: React.ReactNode;
   onSelectAnswer: (optionId: string) => void;
 }
 
@@ -19,6 +21,8 @@ export function QuestionCard({
   totalQuestions,
   selectedAnswer,
   isAnswered,
+  locked = false,
+  hint,
   onSelectAnswer,
 }: QuestionCardProps) {
   const isCorrect = selectedAnswer === question.correctAnswer;
@@ -68,7 +72,7 @@ export function QuestionCard({
           transition={{ delay: 0.4 }}
         >
           <Lightbulb className="h-4 w-4 text-warning" />
-          <span>Select the best answer from the options below</span>
+          <span>{hint ?? "Select the best answer from the options below"}</span>
         </motion.div>
       )}
 
@@ -93,7 +97,7 @@ export function QuestionCard({
                       : null
                   : null
               }
-              isDisabled={isAnswered}
+              isDisabled={isAnswered || locked}
               onSelect={onSelectAnswer}
             />
           </motion.div>

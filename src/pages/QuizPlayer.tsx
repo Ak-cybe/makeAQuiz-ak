@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { QuizCategory, UserAnswer } from "@/types/quiz";
+import { QuizCategory, QuizQuestion, UserAnswer } from "@/types/quiz";
 import { useTimer } from "@/hooks/useTimer";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
 import { QuestionCard } from "@/components/quiz/QuestionCard";
@@ -108,6 +108,65 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
   };
 
   return (
+    <QuizPlayerView
+      title={category.name}
+      total={category.questions.length}
+      seconds={category.timePerQuestion}
+      currentQuestionIndex={currentQuestionIndex}
+      currentQuestion={currentQuestion}
+      answered={userAnswers.filter(a => a.selectedAnswer !== null).length}
+      selectedAnswer={selectedAnswer}
+      isAnswered={isAnswered}
+      timer={{ timeRemaining, percentage, isWarning, isCritical }}
+      handlePause={handlePause}
+      handleSelectAnswer={handleSelectAnswer}
+      handleNext={handleNext}
+      onQuit={onQuit}
+    >
+      {/* Pause Modal */}
+      <AnimatePresence>
+        {isPaused && (
+          <PauseModal
+            onResume={handleResume}
+            onQuit={onQuit}
+            currentQuestion={currentQuestionIndex + 1}
+            totalQuestions={category.questions.length}
+          />
+        )}
+      </AnimatePresence>
+    </QuizPlayerView>
+  );
+}
+
+interface QuizPlayerViewProps {
+  title: string;
+  total: number;
+  seconds: number;
+  currentQuestionIndex: number;
+  currentQuestion: QuizQuestion;
+  answered: number;
+  selectedAnswer: string | null;
+  isAnswered: boolean;
+  timer: React.ComponentProps<typeof TimerDisplay>;
+  handleSelectAnswer: (id: string) => void;
+  handlePause?: () => void;
+  handleNext?: () => void;
+  onQuit: () => void;
+  locked?: boolean;
+  hint?: React.ReactNode;
+  quitLabel?: string;
+  headerAction?: React.ReactNode;
+  children?: React.ReactNode;
+}
+
+// The practice timer and the group host drive the same player independently.
+export function QuizPlayerView({
+  title, total, seconds, currentQuestionIndex, currentQuestion, answered,
+  selectedAnswer, isAnswered, timer, handleSelectAnswer, handlePause, handleNext,
+  onQuit, locked, hint, quitLabel = "Quit", headerAction, children,
+}: QuizPlayerViewProps) {
+  const isLastQuestion = currentQuestionIndex === total - 1;
+  return (
     <div className="min-h-screen bg-background">
       {/* Enhanced Header */}
       <motion.header
@@ -120,7 +179,7 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
           <div className="flex items-center justify-between mb-4">
             {/* Quiz Title with Icon */}
             <motion.div
-              className="flex items-center gap-3"
+              className={headerAction ? "flex min-w-0 items-center gap-3" : "flex items-center gap-3"}
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.2 }}
@@ -128,12 +187,12 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
               <div className="p-2 rounded-xl gradient-primary">
                 <Brain className="h-5 w-5 text-white" />
               </div>
-              <div>
+              <div className={headerAction ? "min-w-0" : undefined}>
                 <h1 className="text-lg font-bold text-foreground truncate">
-                  {category.name}
+                  {title}
                 </h1>
                 <p className="text-xs text-muted-foreground">
-                  {category.questions.length} questions • {category.timePerQuestion}s each
+                  {total} questions • {seconds}s each
                 </p>
               </div>
             </motion.div>
@@ -145,7 +204,8 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.2 }}
             >
-              {!isAnswered && (
+              {headerAction}
+              {handlePause && !isAnswered && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -163,13 +223,13 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
                 className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
               >
                 <X className="h-4 w-4 mr-1" />
-                Quit
+                {quitLabel}
               </Button>
             </motion.div>
           </div>
-          <ProgressBar answered={userAnswers.filter(a=>a.selectedAnswer!==null).length}
+          <ProgressBar answered={answered}
             current={currentQuestionIndex + 1}
-            total={category.questions.length}
+            total={total}
           />
         </div>
       </motion.header>
@@ -184,12 +244,7 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
         >
           <Card className="mb-6 overflow-hidden border-2 border-primary/20">
             <CardContent className="py-5">
-              <TimerDisplay
-                timeRemaining={timeRemaining}
-                percentage={percentage}
-                isWarning={isWarning}
-                isCritical={isCritical}
-              />
+              <TimerDisplay {...timer} />
             </CardContent>
           </Card>
         </motion.div>
@@ -209,9 +264,11 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
               <QuestionCard
                 question={currentQuestion}
                 questionNumber={currentQuestionIndex + 1}
-                totalQuestions={category.questions.length}
+                totalQuestions={total}
                 selectedAnswer={selectedAnswer}
                 isAnswered={isAnswered}
+                locked={locked}
+                hint={hint}
                 onSelectAnswer={handleSelectAnswer}
               />
             </CardContent>
@@ -220,7 +277,7 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
 
         {/* Next button with animation */}
         <AnimatePresence>
-          {isAnswered && (
+          {isAnswered && handleNext && (
             <motion.div
               initial={{ opacity: 0, y: 30, scale: 0.9 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -248,18 +305,7 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
           )}
         </AnimatePresence>
       </main>
-
-      {/* Pause Modal */}
-      <AnimatePresence>
-        {isPaused && (
-          <PauseModal
-            onResume={handleResume}
-            onQuit={onQuit}
-            currentQuestion={currentQuestionIndex + 1}
-            totalQuestions={category.questions.length}
-          />
-        )}
-      </AnimatePresence>
+      {children}
     </div>
   );
 }

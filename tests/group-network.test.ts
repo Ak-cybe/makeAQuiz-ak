@@ -60,6 +60,31 @@ it("releases a lobby seat on leave or prolonged disconnect, preserving brief rec
   room.close();
 });
 
+it("ignores a second Next click while the previous button is fading out", () => {
+  vi.useFakeTimers();
+  const state = vi.fn();
+  const room = connect(
+    { code: "ABCDEF23", name: "Host", identity: "host", quiz: quizCategories[0] },
+    { state, error: vi.fn(), status: vi.fn() },
+  );
+  peer.current!.emit("open");
+  const guest = join("Guest");
+  room.advance(state.mock.lastCall![0]);
+  room.answer(0, "A");
+  guest.emit("data", { type: "answer", index: 0, value: "B" });
+  const review = state.mock.lastCall![0];
+  expect(review.phase).toBe("review");
+  room.advance(review);
+  room.answer(1, "A");
+  room.advance(review);
+  expect(state.mock.lastCall![0]).toMatchObject({ phase: "question", index: 1 });
+  guest.emit("data", { type: "answer", index: 1, value: "B" });
+  expect(guest.send.mock.lastCall![0].view).toMatchObject({ phase: "review", choice: "B" });
+  room.advance(review);
+  expect(state.mock.lastCall![0]).toMatchObject({ phase: "review", index: 1 });
+  room.close();
+});
+
 it("admits 49 guests, rejects guest 50 and scores a full room", () => {
   vi.useFakeTimers();
   const state = vi.fn();
@@ -80,7 +105,7 @@ it("admits 49 guests, rejects guest 50 and scores a full room", () => {
   expect(extra.send).toHaveBeenCalledWith(expect.objectContaining({ type: "rejected" }));
   vi.advanceTimersByTime(200);
   expect(state.mock.lastCall![0].players).toHaveLength(50);
-  room.advance();
+  room.advance(state.mock.lastCall![0]);
   const packet = guests[0].send.mock.lastCall![0];
   expect(JSON.stringify(packet).length).toBeGreaterThan(16300);
   expect(unpack(pack(packet) as ArrayBuffer)).toEqual(packet);
@@ -88,7 +113,7 @@ it("admits 49 guests, rejects guest 50 and scores a full room", () => {
   for (const guest of guests) {
     guest.emit("data", { type: "answer", index: 0, value: question.correctAnswer });
   }
-  room.advance();
+  room.advance(state.mock.lastCall![0]);
   for (const guest of guests) {
     const result = guest.send.mock.lastCall![0].view;
     expect(result.phase).toBe("results");

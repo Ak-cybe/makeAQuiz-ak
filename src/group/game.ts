@@ -19,9 +19,14 @@ export const LIMIT = 50;
 type Member = {
   name: string;
   score: number;
+  answeredCount: number;
+  timeTaken: number;
+  roundTime?: number;
   connected: boolean;
   choice?: string;
 };
+export const roundSeconds = (seconds: number) =>
+  Math.max(5, Math.min(600, seconds || 30));
 export type Phase = "lobby" | "question" | "review" | "results";
 export type Snapshot = {
   title: string;
@@ -30,6 +35,10 @@ export type Snapshot = {
   index: number;
   total: number;
   timeLeft: number;
+  seconds: number;
+  answeredCount: number;
+  timeTaken: number;
+  roundTime: number;
   choice?: string;
   question?: { text: string; options: QuizOption[] };
   solution?: { answer: string; explanation: string };
@@ -56,7 +65,13 @@ export class Game {
       throw new RangeError(`Choose between 2 and ${LIMIT} players.`);
     this.capacity = capacity;
     this.paper = paper;
-    this.members.set(HOST, { name, score: 0, connected: true });
+    this.members.set(HOST, {
+      name,
+      score: 0,
+      answeredCount: 0,
+      timeTaken: 0,
+      connected: true,
+    });
   }
 
   join(key: string, name: string) {
@@ -76,7 +91,13 @@ export class Game {
       )
     )
       return "That nickname is taken. Try another.";
-    this.members.set(key, { name: name.trim(), score: 0, connected: true });
+    this.members.set(key, {
+      name: name.trim(),
+      score: 0,
+      answeredCount: 0,
+      timeTaken: 0,
+      connected: true,
+    });
   }
 
   leave(key: string) {
@@ -86,13 +107,24 @@ export class Game {
     else member.connected = false;
   }
 
+  private elapsed(now: number) {
+    const seconds = roundSeconds(this.paper.timePerQuestion);
+    return Math.max(
+      0,
+      seconds - Math.round(Math.max(0, this.deadline - now) / 1000),
+    );
+  }
+
   advance(now = Date.now()) {
     if (this.phase === "lobby" && this.members.size < 2) return;
     if (this.phase === "results") return;
     if (this.phase === "question") {
       const correct = this.paper.questions[this.index].correctAnswer;
-      for (const m of this.members.values())
+      for (const m of this.members.values()) {
         if (m.choice === correct) m.score++;
+        m.roundTime ??= this.elapsed(now);
+        m.timeTaken += m.roundTime;
+      }
       this.phase = "review";
       return;
     }
@@ -103,10 +135,12 @@ export class Game {
       }
       this.index++;
     }
-    for (const m of this.members.values()) delete m.choice;
+    for (const m of this.members.values()) {
+      delete m.choice;
+      delete m.roundTime;
+    }
     this.phase = "question";
-    this.deadline =
-      now + Math.max(5, Math.min(600, this.paper.timePerQuestion || 30)) * 1000;
+    this.deadline = now + roundSeconds(this.paper.timePerQuestion) * 1000;
   }
 
   answer(key: string, index: number, value: string, now = Date.now()) {
@@ -122,6 +156,8 @@ export class Game {
     if (!this.paper.questions[index].options.some((o) => o.id === value))
       return false;
     member.choice = value;
+    member.answeredCount++;
+    member.roundTime = this.elapsed(now);
     if ([...this.members.values()].every((m) => !m.connected || m.choice))
       this.advance(now);
     return true;
@@ -139,7 +175,12 @@ export class Game {
         host: id === HOST,
       }))
       .sort((a, b) => b.score - a.score);
+    const me = this.members.get(key);
     const snapshot: Snapshot = {
+      seconds: roundSeconds(this.paper.timePerQuestion),
+      answeredCount: me?.answeredCount ?? 0,
+      timeTaken: me?.timeTaken ?? 0,
+      roundTime: me?.roundTime ?? 0,
       title: this.paper.name,
       capacity: this.capacity,
       phase: this.phase,
@@ -157,8 +198,11 @@ export class Game {
       };
     }
     if (this.phase === "review")
-      snapshot.solution = { answer: q.correctAnswer, explanation: q.explanation };
-    const choice = this.members.get(key)?.choice;
+      snapshot.solution = {
+        answer: q.correctAnswer,
+        explanation: q.explanation,
+      };
+    const choice = me?.choice;
     if (choice) snapshot.choice = choice;
     return snapshot;
   }

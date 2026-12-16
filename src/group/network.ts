@@ -35,6 +35,10 @@ const view = z.object({
   index: z.number().int().nonnegative(),
   total: z.number().int().positive(),
   timeLeft: z.number().nonnegative(),
+  seconds: z.number().int().min(5).max(600).default(30),
+  answeredCount: z.number().int().nonnegative().default(0),
+  timeTaken: z.number().int().nonnegative().default(0),
+  roundTime: z.number().int().nonnegative().default(0),
   choice: z.string().optional(),
   question: z
     .object({
@@ -116,7 +120,10 @@ export function connect(settings: Settings, listener: Listener) {
   // still go out immediately, including a final answer that ends a round.
   function notifyPlayers() {
     if (!game || ended) return;
-    if (guests.size < 12 || (game.phase !== "lobby" && game.phase !== "question")) {
+    if (
+      guests.size < 12 ||
+      (game.phase !== "lobby" && game.phase !== "question")
+    ) {
       broadcast();
       return;
     }
@@ -264,11 +271,12 @@ export function connect(settings: Settings, listener: Listener) {
   });
   return {
     close,
-    advance() {
-      if (game) {
-        game.advance();
-        broadcast();
-      }
+    advance(expected: Pick<Snapshot, "phase" | "index">) {
+      // An exiting Next button can still receive clicks during its animation.
+      if (!game || ended || game.phase !== expected.phase || game.index !== expected.index)
+        return;
+      game.advance();
+      broadcast();
     },
     answer(index: number, value: string) {
       if (game) {

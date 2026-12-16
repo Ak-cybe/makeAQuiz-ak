@@ -10,14 +10,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useSoundEffects } from "@/hooks/useSoundEffects";
 
 interface QuizResultsProps {
-  category: QuizCategory;
-  attempt: QuizAttempt;
-  onRetry: () => void;
+  category: Pick<QuizCategory, "name" | "questions">;
+  attempt: Pick<QuizAttempt, "totalQuestions" | "score" | "answers" | "timeTaken">;
+  onRetry?: () => void;
+  leaderboard?: React.ReactNode;
   onMistakes?: () => void;
   onGoHome: () => void;
 }
 
-export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome }: QuizResultsProps) {
+export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome, leaderboard }: QuizResultsProps) {
   const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set());
   const { play } = useSoundEffects();
   const hasPlayedCelebration = useRef(false);
@@ -252,6 +253,8 @@ export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome }
           </Card>
         </motion.div>
 
+        {leaderboard}
+
         {/* Performance Summary */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -282,7 +285,7 @@ export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome }
         </motion.div>
 
         {/* Question Review */}
-        <motion.div
+        {category.questions.length > 0 && <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 1.2 }}
@@ -327,7 +330,7 @@ export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome }
                         {isCorrect ? <Check className="h-5 w-5" /> : <X className="h-5 w-5" />}
                       </motion.div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium truncate text-foreground">Q{index + 1}: {question.question}</p>
+                        <p className="font-medium truncate text-foreground">Q{leaderboard ? question.id : index + 1}: {question.question}</p>
                         <p className="text-sm text-muted-foreground flex items-center gap-2">
                           <Clock className="h-3 w-3" />
                           {userAnswer?.timeTaken || 0}s
@@ -384,7 +387,7 @@ export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome }
               })}
             </CardContent>
           </Card>
-        </motion.div>
+        </motion.div>}
 
         {/* Action Buttons */}
         <motion.div
@@ -394,14 +397,14 @@ export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome }
           transition={{ delay: 1.4 }}
         >
           {onMistakes && attempt.score<attempt.totalQuestions && <Button size="lg" variant="outline" className="h-14" onClick={onMistakes}>Retry mistakes</Button>}
-          <Button
+          {onRetry && <Button
             onClick={onRetry}
             size="lg"
             className="flex-1 h-14 gradient-primary text-white border-0 text-lg font-bold shadow-lg hover:shadow-xl transition-all group"
           >
             <RotateCcw className="h-5 w-5 mr-2 group-hover:rotate-180 transition-transform duration-500" />
             Try Again
-          </Button>
+          </Button>}
           <Button
             onClick={onGoHome}
             size="lg"
