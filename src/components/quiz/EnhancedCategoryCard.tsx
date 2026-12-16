@@ -247,7 +247,7 @@ export function EnhancedCategoryCard({
 
           {/* Best Score & CTA */}
           <div className="flex items-center justify-between pt-4 border-t border-border/50">
-            {bestScore > 0 ? (
+            {bestScore > 0 || questionsAnswered > 0 ? (
               <motion.div 
                 className="flex items-center gap-2"
                 initial={{ scale: 0 }}

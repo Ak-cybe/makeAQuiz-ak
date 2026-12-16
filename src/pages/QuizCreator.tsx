@@ -33,7 +33,7 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
     // Split by question patterns - handles multiple formats
     // Format 1: Q1. or Q1: or Q1) or 1. or 1: or 1)
     // Format 2: Question 1: or Question 1.
-    const questionBlocks = text.split(/(?=(?:Q?\d+[\.\:\)]\s*|Question\s*\d+[\.\:\s]))/gi).filter(block => block.trim());
+    const questionBlocks = text.split(/\n(?=\s*(?:Q?\d+[.:)]\s*|Question\s*\d+[.:\s]))/gi).filter(block => block.trim());
 
     for (let i = 0; i < questionBlocks.length; i++) {
       const block = questionBlocks[i].trim();
@@ -45,7 +45,7 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
         if (lines.length < 2) continue;
 
         // Get question text - remove leading number/Q prefix
-        let questionText = lines[0].replace(/^(?:Q?\d+[\.\:\)]\s*|Question\s*\d+[\.\:\s])/i, '').trim();
+        const questionText = lines[0].replace(/^(?:Q?\d+[.:)]\s*|Question\s*\d+[.:\s])/i, '').trim();
 
         // Find options - look for A), A., A:, (A), a), etc.
         const options: { id: string; text: string }[] = [];
@@ -56,17 +56,17 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
           const line = lines[j];
 
           // Check for option pattern: A) B) C) D) or A. B. C. D. or (A) (B) etc.
-          const optionMatch = line.match(/^[\(\[]?([A-Da-d])[\)\]\.\\:]\s*(.+)/);
+          const optionMatch = line.match(/^[([]?([A-Da-d])[)\].:]\s*(.+)/);
           if (optionMatch) {
             const optionId = optionMatch[1].toUpperCase();
             let optionText = optionMatch[2].trim();
 
             // Check if this option is marked as correct (has ✓, *, correct, √, or (correct))
-            const isCorrect = /[✓✔√\*]|[\(\[]?correct[\)\]]?/i.test(optionText);
+            const isCorrect = /(?:[✓✔√*]|[([]correct[)\]])$/i.test(optionText);
             if (isCorrect) {
               correctAnswer = optionId;
               // Remove the correct marker from text
-              optionText = optionText.replace(/[✓✔√\*]|\s*[\(\[]?correct[\)\]]?\s*/gi, '').trim();
+              optionText = optionText.replace(/(?:[✓✔√*]|[([]correct[)\]])$/i, '').trim();
             }
 
             options.push({ id: optionId, text: optionText });
@@ -74,19 +74,19 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
           }
 
           // Check for answer line: Answer: B, Correct: B, Ans: B, **Ans: C**, etc.
-          const answerMatch = line.match(/^[\*\s]*(?:Answer|Correct|Ans|Correct Answer|सही उत्तर|उत्तर)[\s\:\-]+([A-Da-d])[\*\s]*/i);
+          const answerMatch = line.match(/^[*\s]*(?:Answer|Correct|Ans|Correct Answer|सही उत्तर|उत्तर)[\s:-]+([A-Da-d])[*\s]*/i);
           if (answerMatch) {
             correctAnswer = answerMatch[1].toUpperCase();
             continue;
           }
 
           // Check for explanation
-          const explanationMatch = line.match(/^(?:Explanation|Explain|Reason|Why|व्याख्या)[\s\:\-]+(.+)/i);
+          const explanationMatch = line.match(/^(?:Explanation|Explain|Reason|Why|व्याख्या)[\s:-]+(.+)/i);
           if (explanationMatch) {
             explanation = explanationMatch[1].trim();
             // Collect remaining lines as part of explanation
             for (let k = j + 1; k < lines.length; k++) {
-              if (!lines[k].match(/^[\(\[]?[A-Da-d][\)\]\.\\:]/)) {
+              if (!lines[k].match(/^[([]?[A-Da-d][)\].:]/)) {
                 explanation += " " + lines[k];
               }
             }
@@ -148,7 +148,7 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
   };
 
   // Determine which questions to save — based on active tab
-  const activeQuestions = activeTab === "csv" && csvQuestions.length > 0 ? csvQuestions : parsedQuestions;
+  const activeQuestions = activeTab === "csv" ? csvQuestions : parsedQuestions;
   const activeQuestionCount = activeQuestions.length;
 
   const handleSave = () => {

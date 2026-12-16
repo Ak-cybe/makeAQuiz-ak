@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useState, useEffect, useCallback } from "react";
 
 export function useLocalStorage<T>(key: string, initialValue: T) {
@@ -19,6 +20,7 @@ export function useLocalStorage<T>(key: string, initialValue: T) {
     try {
       window.localStorage.setItem(key, JSON.stringify(storedValue));
     } catch (error) {
+      toast.error("Storage full or blocked. Changes are not saved.");
       if (import.meta.env.DEV) {
         console.error(`Error setting localStorage key "${key}":`, error);
       }

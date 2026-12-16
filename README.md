@@ -1,140 +1,55 @@
-# 🧠 MakeAQuiz.in
+# MakeAQuiz
 
-> **Create & Play Interactive Quizzes Online** — A free, modern quiz platform built with React + TypeScript. Made in India 🇮🇳
+[Open the quiz app](https://ak-cybe.github.io/makeAQuiz-ak/) · [MIT License](LICENSE)
 
-[![Live Demo](https://img.shields.io/badge/Live-makeaquiz.in-6366f1?style=for-the-badge&logo=vercel)](https://makeaquiz.in)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react)](https://react.dev)
+Create MCQs by pasting text or uploading a CSV file. Use the built-in practice library, check explanations and retry mistakes. Practice quizzes and history live in this browser. A revision round does not replace a full quiz score.
 
----
+## Run locally
 
-## ✨ Features
+Use Node.js 24 and npm. From a clean checkout, run `npm ci`. Run `npm run api` in one terminal and `npm run dev` in another. Open [the local site](http://127.0.0.1:8080/makeAQuiz-ak/). The API binds to loopback on port 8787. Vite proxies requests to it. Local practice also works without the API.
 
-- 🎯 **Create Custom Quizzes** — Build MCQ quizzes with multiple categories and difficulty levels
-- 🎮 **Play Interactive Quizzes** — Smooth, animated quiz experience with instant feedback
-- 📊 **Detailed Results** — Performance analytics with score breakdown and visual charts
-- 🎨 **Beautiful UI** — Glassmorphism design, dark mode, smooth animations powered by Framer Motion
-- 🎊 **Confetti Celebrations** — Celebrate perfect scores with particle effects
-- 📱 **Fully Responsive** — Works flawlessly on desktop, tablet, and mobile
-- ⚡ **Blazing Fast** — Built with Vite for instant HMR and optimized production builds
+Local data goes to the ignored file `classroom.sqlite`. To test with an empty database, set `QUIZ_DB` to a new filename before starting the API. Use the same optional `API_PORT` override for both processes. Do not publish the development server.
 
----
+## Run a test
 
-## 🛠️ Tech Stack
+1. Choose **Get Started Free** and **Create Your Own Quiz**. Paste the example below or download the CSV template in CSV Upload. Save the quiz.
+2. Go to **My Quizzes**, open the local copy, review the questions and select **Publish for class**. Publishing creates a separate snapshot. Save the recovery key privately. Using it from My Quizzes replaces the previous admin link.
+3. Create a batch with a start time and one of the three timer settings. Share only the student link or batch code. A practice link reveals answers immediately. Use the warning to avoid sharing an upcoming exam.
+4. Students enter a name and roll number. One attempt is allowed per roll number per batch. Students can navigate freely and mark questions. Resume in the same browser via the batch link. Wait for a receipt before closing the tab.
+5. Refresh the teacher dashboard to review submissions, approve late changes or allow a new attempt in an open batch. End Test for All closes the batch permanently. Scores, correct answers and explanations are separate release switches. Students can reopen a released result on the same browser or use their private code on another device.
 
-| Technology | Purpose |
-|---|---|
-| **React 18** | UI Framework |
-| **TypeScript** | Type Safety |
-| **Vite** | Build Tool & Dev Server |
-| **Tailwind CSS** | Styling |
-| **shadcn/ui** | Component Library |
-| **Framer Motion** | Animations |
-| **Recharts** | Data Visualization |
-| **React Router** | Client-side Routing |
-| **Vitest** | Testing |
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- npm (comes with Node.js)
-
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/Ak-cybe/makeAQuiz-ak.git
-
-# Navigate to project directory
-cd makeAQuiz-ak
-
-# Install dependencies
-npm install
-
-# Start development server
-npm run dev
+```text
+1. Which number is even?
+A) 3
+B) 4
+C) 5
+D) 7
+Answer: B
+Explanation: Four is divisible by two.
 ```
 
-The app will be running at `http://localhost:8080`
+## Classroom setup
 
-### Build for Production
+GitHub Pages serves static files. Without an API URL, the hosted build offers personal practice and local quiz previews. The classroom UI is enabled by a configured API. The client and server code are open source. The hosted option uses Cloudflare's free tiers. There is no automatic paid fallback in this project.
 
-```bash
-npm run build
-```
+1. Use a free Cloudflare account, run `npx wrangler@4 login`, then create a D1 database with `npx wrangler@4 d1 create makeaquiz`. For an existing database, use its ID.
+2. Copy `wrangler.example.json` to `wrangler.json`. Set the database ID and the exact frontend origin without the path. Keep the DB binding named `DB`. Choose a unique Worker name for your account.
+3. Apply the schema using `npx wrangler@4 d1 migrations apply makeaquiz --remote`. Deploy the API with `npx wrangler@4 deploy`. Test first with a separate database and fictitious students.
+4. Set `VITE_CLASSROOM_API` in GitHub Settings → Secrets and variables → Actions → Variables to the public HTTPS Worker URL. Never put a token into a Vite variable. Re-run Deploy to GitHub Pages. A fork under a different path must update Vite's base and the router basename.
+5. Check join, refresh, submit and teacher release with two browsers before sharing. The production service worker caches the app after the first successful online load. Start online. Keep the browser data intact for offline reload. A submitted result requires a server acknowledgement.
 
-Output will be in the `dist/` directory, ready for deployment.
+Read the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) and [database limits](https://developers.cloudflare.com/d1/platform/limits/). A free account can run out of requests, CPU, writes or storage. A quota error may interrupt exams. Check usage before running a class. The local simulation does not establish hosted capacity.
 
----
+## Data and limits
 
-## 📁 Project Structure
+- Name and roll number identify submissions but do not verify identity. Anyone with a private admin link controls its quiz. Keep recovery keys, result codes and admin links private. Use separate browser profiles on shared devices, forget saved access and clear browser history when finished.
+- The production API accepts anonymous publishing. Evaluate access controls, rate limits and your retention needs before opening it to a large audience. It is designed for classroom practice. Avoid high-stakes use.
+- Published content, settings, answers and hashed access tokens stay in the operator's database. Each quiz contains a fixed question snapshot. Answers use an attempt revision to handle resends. Late offline changes are stored separately until reviewed. All questions have equal weight.
+- To retire a quiz, the database operator can delete the corresponding quizzes row after confirming the ID and taking a private backup. Related batches and attempts cascade. For local backup and restore, stop the API, copy the SQLite file to a private location and set QUIZ_DB to a restored copy. Do not check data files into Git.
+- To roll back a release, redeploy the last compatible API and frontend and retain the database. Never roll back the database over new submissions without reviewing the difference.
 
-```
-makeAQuiz-ak/
-├── public/              # Static assets
-├── src/
-│   ├── components/      # Reusable UI components
-│   ├── pages/           # Route pages
-│   │   ├── LandingPage.tsx
-│   │   ├── QuizHome.tsx
-│   │   ├── QuizCreator.tsx
-│   │   ├── QuizPlayer.tsx
-│   │   └── QuizResults.tsx
-│   ├── hooks/           # Custom React hooks
-│   ├── data/            # Quiz data & categories
-│   ├── types/           # TypeScript type definitions
-│   ├── lib/             # Utility functions
-│   ├── App.tsx          # Root component with routing
-│   └── main.tsx         # Entry point
-├── tests/               # Test files
-├── index.html           # HTML entry point
-├── vite.config.ts       # Vite configuration
-├── tailwind.config.ts   # Tailwind CSS configuration
-└── package.json
-```
+## Contributing
 
----
+Run `npm run lint`, `npm run check`, `npm test`, `node --test tests/classroom.mjs` and `npm run build`. Tests use fake data and an isolated SQLite database. Include a regression test for changed behaviour. Keep real classroom records, admin links and secrets out of issues and pull requests.
 
-## 🧪 Testing
-
-```bash
-# Run tests
-npm test
-
-# Run tests in watch mode
-npm run test:watch
-```
-
----
-
-## 🌐 Deployment
-
-This project outputs a static site via `npm run build`. Deploy the `dist/` folder to any static hosting:
-
-- **Vercel** — Zero-config, just connect the GitHub repo
-- **Netlify** — Drag & drop the `dist/` folder
-- **GitHub Pages** — Use GitHub Actions for automated deployment
-- **Firebase Hosting** — `firebase deploy`
-
----
-
-## 👤 Author
-
-**Amresh Singh** ([@Ak-cybe](https://github.com/Ak-cybe))
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
-
----
-
-## ⭐ Support
-
-If you found this useful, give it a ⭐ on GitHub!
+Created by [Amresh Singh](https://github.com/Ak-cybe).

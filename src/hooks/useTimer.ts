@@ -25,18 +25,15 @@ export function useTimer({ initialTime, onTimeUp, isActive }: UseTimerProps) {
     if (!isActive) return;
 
     const interval = setInterval(() => {
-      setTimeRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          onTimeUpRef.current();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setTimeRemaining(prev => Math.max(0, prev - 1));
     }, 1000);
 
     return () => clearInterval(interval);
   }, [isActive]);
+
+  useEffect(() => {
+    if (isActive && timeRemaining === 0) onTimeUpRef.current();
+  }, [isActive, timeRemaining]);
 
   const resetTimer = useCallback((newTime?: number) => {
     setTimeRemaining(newTime ?? initialTime);

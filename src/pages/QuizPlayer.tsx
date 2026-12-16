@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { QuizCategory, UserAnswer } from "@/types/quiz";
 import { useTimer } from "@/hooks/useTimer";
@@ -54,13 +54,16 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
     isActive: !isAnswered && !isPaused,
   });
 
+  const pauseStart = useRef(0);
   const handlePause = () => {
     if (!isAnswered) {
+      pauseStart.current = Date.now();
       setIsPaused(true);
     }
   };
 
   const handleResume = () => {
+    setQuestionStartTime(questionStartTime + Date.now() - pauseStart.current);
     setIsPaused(false);
   };
 
@@ -160,7 +163,7 @@ export function QuizPlayer({ category, onComplete, onQuit }: QuizPlayerProps) {
               </Button>
             </motion.div>
           </div>
-          <ProgressBar
+          <ProgressBar answered={userAnswers.filter(a=>a.selectedAnswer!==null).length}
             current={currentQuestionIndex + 1}
             total={category.questions.length}
           />

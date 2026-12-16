@@ -25,6 +25,7 @@ export interface QuizCategory {
 
 export interface QuizAttempt {
   categoryId: string;
+  categoryName?: string;
   date: string;
   score: number;
   totalQuestions: number;

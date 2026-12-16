@@ -1,0 +1,37 @@
+
+/* Only classroom routes use these rules. Share the app's theme tokens. */
+.mq { @apply min-h-screen bg-background text-foreground; overflow-wrap:anywhere; }
+.mq .shell { @apply mx-auto max-w-4xl px-4; }
+.mq .inner { @apply py-8; }
+.mq header { @apply py-6 md:py-8; }
+.mq .mq-row { @apply flex flex-wrap items-center gap-3; }
+.mq .spread { @apply justify-between; }
+.mq .stack { @apply flex flex-col gap-5; }
+.mq .mq-box, .mq .exam-top { @apply rounded-xl bg-card text-card-foreground shadow-lg p-5 sm:p-7; }
+.mq .exam-top { @apply sticky top-1 z-10 py-3; }
+.mq .mq-box { @apply border-t-4 border-primary; }
+.mq .eyebrow { @apply text-sm text-primary font-semibold; }
+.mq h2 { @apply text-xl md:text-2xl font-bold; }
+.mq h3 { @apply text-lg font-semibold; }
+.mq p { @apply text-sm leading-relaxed text-muted-foreground; }
+.mq svg { @apply h-5 w-5 shrink-0; }
+.mq main button, .mq .list-item { @apply flex items-center justify-center gap-2 min-h-11 rounded-xl border border-input bg-background py-2 px-4 font-medium text-sm transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50 disabled:pointer-events-none; }
+.mq main .list-item { @apply justify-between; }
+.mq header .brand { @apply flex items-center gap-3 text-2xl md:text-3xl font-black; }
+.mq header .brand svg { @apply w-11 h-11 rounded-xl bg-white/20 p-2; }
+.mq header a { @apply bg-white/10 hover:bg-white/20 py-2 px-3 text-sm rounded-xl font-medium; }
+.mq main button.primary { @apply border-0 font-bold text-white shadow-lg hover:text-white hover:shadow-xl; background:linear-gradient(135deg,hsl(var(--quiz-gradient-1)),hsl(var(--quiz-gradient-2)),hsl(var(--quiz-gradient-3))); }
+.mq label,.mq summary { @apply text-sm font-semibold cursor-pointer; }
+.mq label .mq-row { @apply flex-nowrap; }
+.mq input:not([type=checkbox]),.mq select { @apply block w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal mt-2 min-h-11; }
+.mq .mq-fields { @apply grid gap-4 sm:grid-cols-2; }
+.mq .check { @apply inline-flex gap-2 items-center p-2; }
+.mq input[type=checkbox] { @apply w-4 h-4 accent-primary; }
+.mq .notice { @apply p-4 bg-primary/10 text-foreground rounded-xl text-sm; }
+.mq .notice a { @apply underline; }
+.mq details,.mq article { @apply border-t pt-4; }
+.mq details p { @apply py-2; }
+.mq main .choice { @apply justify-start text-left min-h-14 text-base; }
+.mq .choice span { @apply rounded-lg bg-muted text-foreground font-semibold text-sm p-2; }
+.mq button[aria-pressed=true],.mq button[aria-current=step] { @apply border-primary bg-primary/10 text-primary ring-1 ring-primary; }
+.mq :focus-visible { @apply outline-none ring-2 ring-primary ring-offset-2; }

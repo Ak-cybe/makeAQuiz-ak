@@ -1,0 +1,151 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execute } from "../server/worker.ts";
+import { database } from "../server/sqlite.mjs";
+const random = () => crypto.randomUUID().replaceAll("-", "");
+const student = (roll = "001") => ({
+  name: "Demo",
+  roll,
+  resume: random(),
+  result: random(),
+});
+const paper = {
+  name: "Class quiz",
+  description: "Test",
+  timePerQuestion: 30,
+  questions: Array.from({ length: 30 }, (_, i) => ({
+    id: i + 1,
+    question: "Example " + (i + 1),
+    options: [
+      { id: "A", text: "Yes" },
+      { id: "B", text: "No" },
+    ],
+    correctAnswer: "B",
+    explanation: "Test reason",
+  })),
+};
+async function setup(t) {
+  const db = database();
+  t.after(() => db.close());
+  let now = 100000;
+  const call = (action, token = "", code = "", data) =>
+    execute(db, { action, token, code, data }, now);
+  const { admin, recovery } = await call("publish", "", "", paper);
+  const manage = (action, code, data) => call(action, admin, code, data);
+  const create = async (extra = {}) =>
+    (
+      await manage("batch", "", {
+        label: "Morning",
+        start: 0,
+        duration: null,
+        deadline: null,
+        ...extra,
+      })
+    ).code;
+  const join = (code, s) => call("join", "", code, s);
+  const sync = (s, rev, answers, submit = false) =>
+    call("sync", s.resume, "", { rev, answers, submit });
+  return {
+    call,
+    manage,
+    create,
+    join,
+    sync,
+    admin,
+    recovery,
+    advance: (n) => {
+      now += n;
+    },
+  };
+}
+test("access scopes, batch isolation, release controls and reattempt", async (t) => {
+  const { call, manage, create, join, sync, recovery, admin } = await setup(t);
+  const a = await create(),
+    b = await create();
+  const s = student();
+  const attempt = await join(a, s);
+  assert.ok(!JSON.stringify(attempt).includes("correctAnswer"));
+  await assert.rejects(join(a, student()));
+  await join(b, student());
+  await assert.rejects(call("dashboard", s.result));
+  await sync(s, 1, { 1: "B", 2: "A" }, true);
+  await sync(s, 2, { 1: "A" }, true);
+  assert.equal((await call("result", s.result)).score, null);
+  await manage("release", a, 1);
+  const result = await call("result", s.result);
+  assert.equal(result.score, 1);
+  assert.equal(result.questions.length, 0);
+  await manage("release", a, 2);
+  const answers = await call("result", s.result);
+  assert.equal(answers.questions[0].correct, "No");
+  assert.equal(answers.questions[0].explanation, undefined);
+  const row = (await manage("dashboard")).rows.find((r) => r.batch === a);
+  await manage("retry", a, row.id);
+  await join(a, student());
+  await assert.rejects(join(a, student()));
+  const { practice } = await manage("share", "", true);
+  assert.equal((await call("practice", "", practice)).questions.length, 30);
+  await manage("share", "", false);
+  await assert.rejects(call("practice", "", practice));
+  const next = await call("recover", recovery);
+  assert.notEqual(next.admin, admin);
+  await assert.rejects(manage("dashboard"));
+  assert.equal((await call("dashboard", next.admin)).rows.length, 3);
+});
+test("deadline, stale revisions and late submissions preserve original answers", async (t) => {
+  const { call, manage, create, join, sync, advance } = await setup(t);
+  const a = await create({ deadline: 160000 }),
+    b = await create({ duration: 60000 });
+  advance(20000);
+  const s = student();
+  assert.equal((await join(a, s)).expires, 160000);
+  assert.equal((await join(b, student())).expires, 180000);
+  const first = Object.fromEntries(
+    paper.questions.slice(0, 25).map((q) => [q.id, "B"]),
+  );
+  await sync(s, 25, first);
+  assert.ok((await sync(s, 2, {})).conflict);
+  advance(41000);
+  const all = Object.fromEntries(paper.questions.map((q) => [q.id, "B"]));
+  await sync(s, 30, all, true);
+  const row = (await manage("dashboard")).rows.find((r) => r.batch === a);
+  assert.equal(row.score, 25);
+  assert.equal(row.decision, "pending");
+  await manage("accept", a, row.id);
+  await manage("release", a, 1);
+  assert.equal((await call("result", s.result)).score, 30);
+  await assert.rejects(join(a, student("new")));
+});
+test("no timer allows stopping entries before closing all, with rejected late changes", async (t) => {
+  const { manage, create, join, sync } = await setup(t);
+  const a = await create(),
+    s = student();
+  await join(a, s);
+  await manage("lock", a, true);
+  await assert.rejects(join(a, student("002")));
+  assert.equal((await sync(s, 1, { 1: "B" })).done, false);
+  await manage("end", a);
+  assert.equal((await sync(s, 2, { 2: "B" })).done, true);
+  const [row] = (await manage("dashboard")).rows;
+  await manage("reject", a, row.id);
+  assert.deepEqual((await manage("dashboard")).rows[0].answers, { 1: "B" });
+});
+test("100 simultaneous students, 3000 saves and 100 submissions in isolated SQLite", async (t) => {
+  const { manage, create, join, sync } = await setup(t);
+  const a = await create();
+  const students = Array.from({ length: 100 }, (_, i) => student(String(i)));
+  await Promise.all(
+    students.map(async (s) => {
+      await join(a, s);
+      const answers = {};
+      for (let n = 1; n <= 30; n++) {
+        answers[n] = "B";
+        await sync(s, n, answers);
+      }
+      await sync(s, 30, answers, true);
+    }),
+  );
+  const { rows } = await manage("dashboard");
+  assert.equal(rows.length, 100);
+  assert.ok(rows.every((r) => r.done && r.score === 30));
+});

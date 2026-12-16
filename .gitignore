@@ -44,3 +44,11 @@ Desktop.ini
 
 # Testing
 coverage/
+
+.upstream/
+.wrangler/
+wrangler.json
+.dev.vars*
+*.sqlite*
+*.db
+.tmp/

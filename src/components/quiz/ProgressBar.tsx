@@ -3,11 +3,12 @@ import { CheckCircle2 } from "lucide-react";
 
 interface ProgressBarProps {
   current: number;
+  answered: number;
   total: number;
 }
 
-export function ProgressBar({ current, total }: ProgressBarProps) {
-  const percentage = ((current) / total) * 100;
+export function ProgressBar({ current, total, answered }: ProgressBarProps) {
+  const percentage = (answered / total) * 100;
 
   return (
     <div className="w-full">
@@ -46,9 +47,9 @@ export function ProgressBar({ current, total }: ProgressBarProps) {
       {/* Current question indicator */}
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-        <span>{current - 1} answered</span>
+        <span>{answered} answered</span>
         <span className="text-muted-foreground/40">•</span>
-        <span>{total - current + 1} remaining</span>
+        <span>{total - answered} unanswered</span>
       </div>
     </div>
   );

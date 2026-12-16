@@ -5,6 +5,8 @@ import { quizCategories } from "@/data/quizData";
 import { useQuizProgress } from "@/hooks/useQuizProgress";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { LandingPage } from "./LandingPage";
+import { endpoint } from "@/classroom/api";
+import { Classroom } from "@/classroom/Classroom";
 import { EnhancedCategoryCard } from "@/components/quiz/EnhancedCategoryCard";
 import { EnhancedStatsCard } from "@/components/quiz/EnhancedStatsCard";
 import { CreateQuizCard } from "@/components/quiz/CreateQuizCard";
@@ -36,6 +38,8 @@ import {
 type QuizView = "landing" | "home" | "playing" | "results" | "creator";
 
 export function QuizHome() {
+  const [started, setStarted] = useLocalStorage<string[]>("practice-started", []);
+  const [drill,setDrill] = useState(false);
   const [currentView, setCurrentView] = useState<QuizView>("landing");
   const [selectedCategory, setSelectedCategory] = useState<QuizCategory | null>(null);
   const [lastAttempt, setLastAttempt] = useState<QuizAttempt | null>(null);
@@ -64,17 +68,14 @@ export function QuizHome() {
 
     if (!matchesSearch) return false;
 
-    const attempts = getAttemptsForCategory(cat.id);
-    const hasAttempts = attempts.length > 0;
-    const bestScore = getBestScore(cat.id);
-
+    const hasAttempts = cat.id in progress.bestScores;
     switch (filterType) {
       case "in-progress":
-        return hasAttempts && bestScore < 100;
+        return !hasAttempts && started.includes(cat.id);
       case "completed":
-        return bestScore >= 80;
+        return hasAttempts;
       case "new":
-        return !hasAttempts;
+        return !hasAttempts && !started.includes(cat.id);
       default:
         return true;
     }
@@ -82,9 +83,12 @@ export function QuizHome() {
 
   // Calculate total stats
   const totalQuestions = allCategories.reduce((sum, cat) => sum + cat.questions.length, 0);
-  const totalAnswered = progress.attempts.reduce((sum, att) => sum + att.answers.length, 0);
+  const completed = allCategories.filter(c=>c.id in progress.bestScores);
+  const totalAnswered = completed.reduce((sum,c)=>sum+new Set(getAttemptsForCategory(c.id).flatMap(a=>a.answers.filter(x=>x.selectedAnswer).map(x=>x.questionId))).size,0);
 
   const handleSelectCategory = (category: QuizCategory) => {
+    if (!started.includes(category.id) && !category.id.startsWith("link-")) setStarted([...started,category.id]);
+    setDrill(false);
     setSelectedCategory(category);
     setCurrentView("playing");
   };
@@ -95,6 +99,7 @@ export function QuizHome() {
     const score = answers.filter((a) => a.isCorrect).length;
     const attempt: QuizAttempt = {
       categoryId: selectedCategory.id,
+      categoryName: selectedCategory.name,
       date: new Date().toISOString(),
       score,
       totalQuestions: selectedCategory.questions.length,
@@ -102,7 +107,7 @@ export function QuizHome() {
       answers,
     };
 
-    saveAttempt(attempt);
+    if(!drill) saveAttempt(attempt);
     setLastAttempt(attempt);
     setCurrentView("results");
   };
@@ -125,6 +130,7 @@ export function QuizHome() {
   };
 
   const handleOpenCreator = () => {
+    history.replaceState(null,"",location.pathname);
     setCurrentView("creator");
   };
 
@@ -145,8 +151,16 @@ export function QuizHome() {
     setCurrentView("home");
   };
 
+  const openClassroom = (route: string) => {
+    location.hash = route;
+    setCurrentView("landing");
+  };
+
   // Render Landing Page
   if (currentView === "landing") {
+    if (/^#(my|preview|admin|join|enter|practice|lookup|result)(=|$)/.test(location.hash)) {
+      return <Classroom quizzes={customQuizzes} create={handleOpenCreator} library={() => { history.replaceState(null,"",location.pathname); handleGetStarted(); }} play={handleSelectCategory} />;
+    }
     return <LandingPage onGetStarted={handleGetStarted} />;
   }
 
@@ -173,6 +187,7 @@ export function QuizHome() {
       <QuizResults
         category={selectedCategory}
         attempt={lastAttempt}
+        onMistakes={()=>{setDrill(true);setSelectedCategory({...selectedCategory,name:"Revision · "+selectedCategory.name,questions:selectedCategory.questions.filter(q=>lastAttempt.answers.some(a=>a.questionId===q.id&&!a.isCorrect))});handleRetry()}}
         onRetry={handleRetry}
         onGoHome={handleGoHome}
       />
@@ -195,7 +210,7 @@ export function QuizHome() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setCurrentView("landing")}
+                  aria-label="Home" onClick={() => {history.replaceState(null,"",location.pathname);setCurrentView("landing")}}
                   className="bg-white/10 hover:bg-white/20 text-white rounded-full"
                 >
                   <Home className="h-5 w-5" />
@@ -221,6 +236,12 @@ export function QuizHome() {
               </p>
             </div>
 
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" className="bg-white/10 hover:bg-white/20 text-white hover:text-white" onClick={() => openClassroom("my")}>My Quizzes</Button>
+              {endpoint && <>
+                <Button variant="ghost" className="bg-white/10 hover:bg-white/20 text-white hover:text-white" onClick={() => openClassroom("enter")}>Join Test</Button>
+                <Button variant="ghost" className="bg-white/10 hover:bg-white/20 text-white hover:text-white" onClick={() => openClassroom("lookup")}>Results</Button>
+              </>}
             {/* Quick Action */}
             {progress.totalQuizzesCompleted === 0 && allCategories.length > 0 && (
               <motion.div
@@ -238,6 +259,7 @@ export function QuizHome() {
                 </Button>
               </motion.div>
             )}
+            </div>
           </motion.div>
         </div>
       </div>
@@ -248,7 +270,7 @@ export function QuizHome() {
           <EnhancedStatsCard
             icon={Trophy}
             iconColor="bg-gradient-to-br from-warning to-orange-400"
-            value={progress.totalQuizzesCompleted}
+            value={completed.length}
             total={allCategories.length}
             label="Quizzes Completed"
             showProgress
@@ -269,7 +291,7 @@ export function QuizHome() {
           <EnhancedStatsCard
             icon={Target}
             iconColor="bg-gradient-to-br from-primary to-accent"
-            value={Object.keys(progress.bestScores).length}
+            value={completed.length}
             total={allCategories.length}
             label="Categories Explored"
             showProgress
@@ -382,7 +404,7 @@ export function QuizHome() {
                   key={category.id}
                   category={category}
                   bestScore={getBestScore(category.id)}
-                  questionsAnswered={attempts.reduce((sum, a) => sum + a.answers.filter(ans => ans.isCorrect).length, 0)}
+                  questionsAnswered={new Set(attempts.flatMap(a=>a.answers.filter(x=>x.selectedAnswer).map(x=>x.questionId))).size}
                   isCustom={isCustom}
                   isPopular={isPopular}
                   onSelect={handleSelectCategory}
@@ -499,7 +521,7 @@ export function QuizHome() {
                           <div className={`w-2 h-2 rounded-full ${scorePercentage >= 80 ? 'bg-success' : scorePercentage >= 50 ? 'bg-warning' : 'bg-destructive'}`} />
                           <div>
                             <p className="font-medium text-foreground">
-                              {category?.name || "Unknown"}
+                              {category?.name || attempt.categoryName || "Practice quiz"}
                             </p>
                             <p className="text-xs text-muted-foreground">
                               {new Date(attempt.date).toLocaleDateString()}
@@ -585,7 +607,7 @@ export function QuizHome() {
             </div>
 
             <p className="text-muted-foreground text-xs mt-2">
-              © {new Date().getFullYear()} MakeAQuiz.in. All rights reserved.
+              © {new Date().getFullYear()} MakeAQuiz · MIT License
             </p>
           </div>
         </div>

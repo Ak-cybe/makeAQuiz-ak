@@ -1,3 +1,4 @@
+import { quizCategories } from "@/data/quizData";
 import { motion, useScroll, useTransform } from "framer-motion";
 import { useRef } from "react";
 import { Brain, Trophy, Target, Sparkles, ArrowRight, Users, Star, Zap, Play } from "lucide-react";
@@ -40,10 +41,10 @@ const features = [
 ];
 
 const stats = [
-  { value: "10K+", label: "Active Learners" },
-  { value: "50+", label: "Quiz Categories" },
-  { value: "1000+", label: "Questions" },
-  { value: "95%", label: "Satisfaction" },
+  { value: "0", label: "Sign-ups Required" },
+  { value: String(quizCategories.length), label: "Quiz Categories" },
+  { value: String(quizCategories.reduce((count, q) => count + q.questions.length, 0)), label: "Questions" },
+  { value: "100%", label: "Free to Use" },
 ];
 
 export function LandingPage({ onGetStarted }: LandingPageProps) {

@@ -13,10 +13,11 @@ interface QuizResultsProps {
   category: QuizCategory;
   attempt: QuizAttempt;
   onRetry: () => void;
+  onMistakes?: () => void;
   onGoHome: () => void;
 }
 
-export function QuizResults({ category, attempt, onRetry, onGoHome }: QuizResultsProps) {
+export function QuizResults({ category, attempt, onRetry, onMistakes, onGoHome }: QuizResultsProps) {
   const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set());
   const { play } = useSoundEffects();
   const hasPlayedCelebration = useRef(false);
@@ -392,6 +393,7 @@ export function QuizResults({ category, attempt, onRetry, onGoHome }: QuizResult
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 1.4 }}
         >
+          {onMistakes && attempt.score<attempt.totalQuestions && <Button size="lg" variant="outline" className="h-14" onClick={onMistakes}>Retry mistakes</Button>}
           <Button
             onClick={onRetry}
             size="lg"

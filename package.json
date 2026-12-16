@@ -4,6 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "api": "node server/local.mjs",
+    "check": "tsc -p tsconfig.app.json && tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --strict --skipLibCheck server/worker.ts",
     "dev": "vite",
     "build": "vite build",
     "build:dev": "vite build --mode development",

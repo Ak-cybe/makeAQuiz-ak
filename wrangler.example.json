@@ -1,0 +1,7 @@
+{
+  "name": "makeaquiz-api",
+  "main": "server/worker.ts",
+  "compatibility_date": "2025-06-01",
+  "vars": { "SITE_ORIGIN": "https://ak-cybe.github.io" },
+  "d1_databases": [{ "binding": "DB", "database_name": "makeaquiz", "database_id": "YOUR_DATABASE_ID", "migrations_dir": "server/migrations" }]
+}

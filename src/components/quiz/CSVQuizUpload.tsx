@@ -47,6 +47,7 @@ export function CSVQuizUpload({ onQuestionsLoaded }: CSVQuizUploadProps) {
 
   const processFile = useCallback(
     async (file: File) => {
+      onQuestionsLoaded([]);
       // Validate file type
       if (!file.name.endsWith(".csv") && file.type !== "text/csv") {
         setParseResult({
