@@ -31,6 +31,20 @@ describe('practice screens',()=>{
  })
 })
 
+it("imports all three answer formats shown in the quiz editor example", () => {
+  const save = vi.fn();
+  render(<QuizCreator onSaveQuiz={save} onClose={vi.fn()} />);
+  const input = screen.getByLabelText<HTMLTextAreaElement>(/Paste quiz questions/);
+  fireEvent.change(screen.getByLabelText(/Quiz Name/), {target:{value:"Example"}});
+  fireEvent.change(input, {target:{value:input.placeholder}});
+  fireEvent.click(screen.getByRole("button", {name:/Save Quiz/}));
+  expect(save.mock.calls[0][0].questions).toMatchObject([
+    { correctAnswer:"B", explanation:expect.stringContaining("New Delhi") },
+    { correctAnswer:"A", explanation:expect.stringContaining("Mars") },
+    { correctAnswer:"C", explanation:expect.stringContaining("four") },
+  ]);
+});
+
 it("saves emoji, Markdown and multiline explanations while allowing missing ones", () => {
   const save = vi.fn();
   render(<QuizCreator onSaveQuiz={save} onClose={vi.fn()} />);

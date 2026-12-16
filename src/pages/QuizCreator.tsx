@@ -191,25 +191,27 @@ export function QuizCreator({ onSaveQuiz, onClose }: QuizCreatorProps) {
     setCsvQuestions(questions);
   };
 
-  const exampleFormat = `1. What is the capital of India?
-A) Mumbai
-B) Delhi ✓
-C) Kolkata
-D) Chennai
-Explanation: Delhi is the capital of India.
+  const exampleFormat = `Q1. What is the capital of India?
+A. Mumbai
+B. New Delhi
+C. Kolkata
+D. Chennai
+Answer: B
+Explanation: New Delhi is the seat of India's central government.
 
-2. Which planet is known as Red Planet?
-A) Venus
-B) Mars ✓
+2. Which planet is known as the Red Planet?
+A) Mars ✓
+B) Venus
 C) Jupiter
 D) Saturn
+Explanation: Iron oxide in the soil gives Mars its reddish color.
 
-Q3. What is 2+2?
-A. 3
-B. 4 (correct)
-C. 5
+Q3. What is 2 + 2?
+A. 2
+B. 3
+C. 4 (correct)
 D. 6
-Answer: B`;
+Explanation: Two pairs make four items.`;
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -248,7 +250,7 @@ Answer: B`;
                     </Badge>
                   </div>
                   <p className="text-muted-foreground text-sm mb-3">
-                    Use AI tools to generate MCQs instantly! Simply ask any AI assistant for questions in the supported format.
+                    Copy the prompt below, replace [topic] and [count], then paste the AI’s response into the quiz editor.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <a
@@ -285,7 +287,12 @@ Answer: B`;
                     </a>
                   </div>
                   <p className="text-muted-foreground text-xs mt-3 italic">
-                    💡 Try: "Give me 10 MCQs on [topic] with options A, B, C, D and mark the correct answer"
+                    💡 Write [count] unique multiple-choice questions on [topic]. Return only plain text.
+                    Number the questions Q1., Q2., and so on. Keep each question on one line. Put four options on separate lines
+                    labeled A., B., C., and D. Give exactly one correct answer per question.
+                    On the next line, write “Answer:” followed by the correct letter only.
+                    Then write “Explanation:” followed by one sentence explaining why the answer is correct.
+                    Leave a blank line between questions. Omit headings, tables, Markdown and any separate answer key.
                   </p>
                 </div>
               </div>
@@ -373,8 +380,10 @@ Answer: B`;
                     <Alert>
                       <AlertCircle className="h-4 w-4" />
                       <AlertDescription id="format-instructions">
-                        <strong>Supported formats:</strong> Number your questions (1. or Q1.), add options (A, B, C, D),
-                        mark correct answer with ✓ or (correct) or write "Answer: B" on separate line.
+                        <strong>Supported formats</strong>
+                        <p>Start each question with <strong>Q1.</strong> or <strong>1.</strong> and keep the question on one line. Put 2–4 options on separate lines using A. through D. or A) through D).</p>
+                        <p>Mark one correct answer. Write <strong>Answer: B</strong> on its own line after the options, or add <strong>✓</strong> or <strong>(correct)</strong> at the end of the correct option.</p>
+                        <p>For an optional explanation, start a new line with <strong>Explanation:</strong> or <strong>💡 Explanation:</strong> after the answer. Leave a blank line before the next question.</p>
                       </AlertDescription>
                     </Alert>
 
