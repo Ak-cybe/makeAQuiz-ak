@@ -398,7 +398,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
               </span>
             </div>
             <h3 className="text-3xl md:text-4xl font-bold text-foreground">
-              Join 10,000+ learners already mastering their skills
+              How learners and teachers use MakeAQuiz
             </h3>
           </ScrollReveal>
 
@@ -481,7 +481,7 @@ export function LandingPage({ onGetStarted }: LandingPageProps) {
               Ready to Start Your Learning Journey?
             </h3>
             <p className="text-xl text-white/80 mb-10 max-w-xl mx-auto">
-              Join thousands of learners and start mastering new skills today.
+              Start practising a new skill today.
               It's completely free to get started!
             </p>
             <MicroInteractionButton

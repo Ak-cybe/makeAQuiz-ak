@@ -23,7 +23,8 @@ import {
   storage,
   type Ticket,
 } from "./api";
-import { Teacher } from "./Teacher";
+import { encodePractice,decodePractice } from "./portable";
+import { CopyField, Teacher } from "./Teacher";
 import { Exam, Result } from "./Exam";
 import "./classroom.css";
 
@@ -48,6 +49,7 @@ export function Classroom(props: Props) {
   const [page, id = ""] = path.split("=");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [shared, setShared] = useState<{id:string,value:string}>();
   const [ticket, setTicket] = useState<Ticket>();
   const [local, setLocal] = useState(0);
   const quiz = props.quizzes.find((q) => q.id === id);
@@ -119,7 +121,7 @@ export function Classroom(props: Props) {
     );
   else if (page === "join" && id) body = <Exam key={id} code={id} />;
   else if (page === "result" && id) body = <Result key={id} code={id} />;
-  else if (page === "practice" && id)
+  else if ((page === "practice" || page === "study") && id)
     body = (
       <div className="mq-box stack">
         <span className="eyebrow">Practice link</span>
@@ -132,6 +134,11 @@ export function Classroom(props: Props) {
           disabled={busy}
           onClick={() =>
             run(async () => {
+              if(page==="study"){
+                try{startPractice(await decodePractice(id))}
+                catch{toast.error("This practice link may be incomplete. Ask for the full link or try a recent browser.")}
+                return
+              }
               const q = await api<QuizCategory>("practice", "", id);
               startPractice({
                 ...q,
@@ -152,8 +159,7 @@ export function Classroom(props: Props) {
         <span className="eyebrow">Saved on this browser</span>
         <h2>{quiz.name}</h2>
         <p>
-          {quiz.questions.length} questions · Review before sharing. Publishing
-          creates a fixed copy.
+          {quiz.questions.length} questions · Review before sharing.
         </p>
         <div className="mq-row">
           <button onClick={() => startPractice(quiz)}>Practise now</button>
@@ -167,6 +173,10 @@ export function Classroom(props: Props) {
             Publish for class <ArrowUpRight />
           </button>}
         </div>
+        {!endpoint && <>
+          <p>Practice only. Anyone with this link can read the questions and answers. It cannot be revoked. Never share a private test here.</p>
+          {shared?.id === quiz.id ? <CopyField label="Practice link" value={shared.value}/> : <button disabled={busy} className="primary" onClick={()=>run(async()=>{setShared({id:quiz.id,value:link("study",await encodePractice(quiz))})})}>Create practice link</button>}
+        </>}
         {quiz.questions.map((q, i) => (
           <details key={q.id}>
             <summary>
@@ -259,7 +269,7 @@ export function Classroom(props: Props) {
         </div>
       </header>
       <main className={"shell stack " + (page ? "inner" : "")}>
-        {!endpoint && page !== "my" && (
+        {!endpoint && !["my","preview","study"].includes(page) && (
           <p className="notice">
             Practice is available. Shared tests need a{" "}
             <a href="https://github.com/Ak-cybe/makeAQuiz-ak#classroom-setup">

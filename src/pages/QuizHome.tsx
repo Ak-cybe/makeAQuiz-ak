@@ -158,7 +158,7 @@ export function QuizHome() {
 
   // Render Landing Page
   if (currentView === "landing") {
-    if (/^#(my|preview|admin|join|enter|practice|lookup|result)(=|$)/.test(location.hash)) {
+    if (/^#(my|preview|admin|join|enter|practice|study|lookup|result)(=|$)/.test(location.hash)) {
       return <Classroom quizzes={customQuizzes} create={handleOpenCreator} library={() => { history.replaceState(null,"",location.pathname); handleGetStarted(); }} play={handleSelectCategory} />;
     }
     return <LandingPage onGetStarted={handleGetStarted} />;

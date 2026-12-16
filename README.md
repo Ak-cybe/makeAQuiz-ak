@@ -28,6 +28,10 @@ Answer: B
 Explanation: Four is divisible by two.
 ```
 
+## Share practice on GitHub Pages
+
+Open **My Quizzes**, choose a local quiz and select **Create practice link**. Copy the complete link. This static fallback compresses the quiz into the URL fragment and works without a database. Anyone who has the link can see the answers, keep a copy or forward it. Do not use it for exams or private information. Links cannot be revoked. Large sets may need to be split, and messaging apps can truncate long URLs. A classroom deployment uses revocable teacher practice links instead.
+
 ## Classroom setup
 
 GitHub Pages serves static files. Without an API URL, the hosted build offers personal practice and local quiz previews. The classroom UI is enabled by a configured API. The client and server code are open source. The hosted option uses Cloudflare's free tiers. There is no automatic paid fallback in this project.
