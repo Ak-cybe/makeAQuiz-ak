@@ -8,6 +8,7 @@ export type Settings = {
   name: string;
   quiz?: QuizCategory;
   identity: string;
+  capacity?: number;
 };
 type Listener = {
   state: (view: Snapshot) => void;
@@ -28,6 +29,7 @@ const message = z.discriminatedUnion("type", [
 ]);
 const view = z.object({
   title: z.string().max(500),
+  capacity: z.number().int().min(2).max(LIMIT).default(LIMIT),
   phase: z.enum(["lobby", "question", "review", "results"]),
   index: z.number().int().nonnegative(),
   total: z.number().int().positive(),
@@ -64,7 +66,7 @@ const view = z.object({
 export function connect(settings: Settings, listener: Listener) {
   const { code, name, quiz, identity } = settings;
   const room = "makeaquiz-live-" + code.toLowerCase();
-  const game = quiz ? new Game(quiz, name) : null;
+  const game = quiz ? new Game(quiz, name, settings.capacity) : null;
   const peer = new Peer(game ? room : "maq-" + crypto.randomUUID(), {
     secure: true,
   });

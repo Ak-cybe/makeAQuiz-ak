@@ -25,8 +25,9 @@ import type { Settings, connect } from "./network";
 type Props = {
   quizzes: QuizCategory[];
   exit: () => void;
-  create: (name: string) => void;
+  create: (name: string, capacity: number) => void;
   initialName?: string;
+  initialCapacity?: number;
   selected?: string;
 };
 function identity(code: string) {
@@ -46,6 +47,7 @@ export function GroupQuiz({
   create,
   selected,
   initialName,
+  initialCapacity = LIMIT,
 }: Props) {
   const initial = location.hash.startsWith("#group=")
     ? normalizeCode(location.hash.slice(7))
@@ -54,6 +56,7 @@ export function GroupQuiz({
   const [quizId, setQuizId] = useState(selected || available[0]?.id);
   const [code, setCode] = useState(initial);
   const [name, setName] = useState(initialName || "");
+  const [capacity, setCapacity] = useState(initialCapacity);
   const [hosting, setHosting] = useState(!initial);
   const [settings, setSettings] = useState<Settings>();
   const [screen, setScreen] = useState<Snapshot>();
@@ -142,6 +145,7 @@ export function GroupQuiz({
       name: name.trim(),
       quiz: hosting ? quiz : undefined,
       identity: identity(pin),
+      capacity: hosting ? capacity : undefined,
     });
   }
   async function copy(text: string) {
@@ -246,12 +250,26 @@ export function GroupQuiz({
                     ))}
                   </select>
                 </label>
-                <button type="button" onClick={() => create(name)}>
+                <button type="button" onClick={() => create(name, capacity)}>
                   <Plus /> Create a new quiz
                 </button>
+                <label>
+                  Total players (including you)
+                  <select
+                    value={capacity}
+                    onChange={(e) => setCapacity(Number(e.target.value))}
+                  >
+                    {Array.from({ length: LIMIT - 1 }, (_, i) => i + 2).map((n) => (
+                      <option value={n} key={n}>
+                        {n} players
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <p>
-                  Host and play with up to {LIMIT} people, including you. Keep
-                  this tab open. Everyone gets{" "}
+                  Invite up to {capacity - 1} {capacity === 2 ? "friend" : "friends"}.
+                  You can start as soon as one joins. Keep this tab open.
+                  Everyone gets{" "}
                   {Math.max(5, Math.min(600, quiz?.timePerQuestion || 30))}{" "}
                   seconds per question.
                 </p>
@@ -315,7 +333,7 @@ export function GroupQuiz({
                     disabled={connected < 2}
                     onClick={() => channel.current?.advance()}
                   >
-                    Start quiz ({connected})
+                    Start quiz ({connected}/{screen.capacity})
                   </button>
                 )}
               </section>
@@ -398,7 +416,7 @@ export function GroupQuiz({
                 <Trophy className="text-primary" />
                 <h2>
                   {lobby
-                    ? "Players (" + connected + ")"
+                    ? `Players (${connected}/${screen.capacity})`
                     : results
                       ? "Final leaderboard"
                       : "Live scores"}

@@ -35,6 +35,24 @@ describe("student group quizzes", () => {
     g.leave("p1");
     expect(g.join("extra", "Guest")).toBeUndefined();
   });
+  it("enforces the host's selected size including their own seat", () => {
+    const g = new Game(quiz, "Host", 2);
+    expect(g.snapshot(HOST).capacity).toBe(2);
+    expect(g.join("p1", "One")).toBeUndefined();
+    expect(g.snapshot("p1").capacity).toBe(2);
+    expect(g.join("p2", "Two")).toMatch(/full/);
+    expect(g.join("p1", "One")).toBeUndefined();
+    g.leave("p1");
+    expect(g.join("p2", "Two")).toBeUndefined();
+  });
+  it("rejects invalid capacities and lets the host start before filling up", () => {
+    for (const count of [1, 13, 2.5, NaN])
+      expect(() => new Game(quiz, "Host", count)).toThrow(RangeError);
+    const g = new Game(quiz, "Host", 5);
+    g.join("p1", "One");
+    g.advance();
+    expect(g.phase).toBe("question");
+  });
   it("counts a first answer once and scores both players, including the host", () => {
     const g = new Game({ ...quiz, questions: [first] }, "Host");
     g.join("guest", "Guest");

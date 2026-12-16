@@ -25,6 +25,7 @@ type Member = {
 export type Phase = "lobby" | "question" | "review" | "results";
 export type Snapshot = {
   title: string;
+  capacity: number;
   phase: Phase;
   index: number;
   total: number;
@@ -49,7 +50,11 @@ export class Game {
   phase: Phase = "lobby";
   index = 0;
   deadline = 0;
-  constructor(paper: QuizCategory, name: string) {
+  readonly capacity: number;
+  constructor(paper: QuizCategory, name: string, capacity = LIMIT) {
+    if (!Number.isInteger(capacity) || capacity < 2 || capacity > LIMIT)
+      throw new RangeError(`Choose between 2 and ${LIMIT} players.`);
+    this.capacity = capacity;
     this.paper = paper;
     this.members.set(HOST, { name, score: 0, connected: true });
   }
@@ -63,7 +68,8 @@ export class Game {
       return;
     }
     if (this.phase !== "lobby") return "This game has already started.";
-    if (this.members.size >= LIMIT) return "This group is full.";
+    if (this.members.size >= this.capacity)
+      return `This group is full. All ${this.capacity} places are taken.`;
     if (
       [...this.members.values()].some(
         (m) => m.name.toLowerCase() === name.trim().toLowerCase(),
@@ -135,6 +141,7 @@ export class Game {
       .sort((a, b) => b.score - a.score);
     return {
       title: this.paper.name,
+      capacity: this.capacity,
       phase: this.phase,
       index: this.index,
       total: this.paper.questions.length,

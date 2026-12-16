@@ -44,6 +44,7 @@ export function QuizHome() {
   const [drill,setDrill] = useState(false);
   const [currentView, setCurrentView] = useState<QuizView>(/^#group(?:=|$)/.test(location.hash) ? "group" : "landing");
   const [groupCreator, setGroupCreator] = useState(false);
+  const [groupCapacity, setGroupCapacity] = useState<number>();
   const [groupName, setGroupName] = useState("");
   const [groupId, setGroupId] = useState<string>();
   const [selectedCategory, setSelectedCategory] = useState<QuizCategory | null>(null);
@@ -173,9 +174,9 @@ export function QuizHome() {
   };
 
   if (currentView === "group") {
-    return <GroupQuiz quizzes={customQuizzes} selected={groupId} initialName={groupName}
-      create={(name) => { setGroupName(name); setGroupCreator(true); handleOpenCreator(); }}
-      exit={() => { setGroupName(""); history.replaceState(null, "", location.pathname); setCurrentView("home"); }} />;
+    return <GroupQuiz quizzes={customQuizzes} selected={groupId} initialName={groupName} initialCapacity={groupCapacity}
+      create={(name, capacity) => { setGroupCapacity(capacity); setGroupName(name); setGroupCreator(true); handleOpenCreator(); }}
+      exit={() => { setGroupCapacity(undefined); setGroupName(""); history.replaceState(null, "", location.pathname); setCurrentView("home"); }} />;
   }
 
   // Render Landing Page
