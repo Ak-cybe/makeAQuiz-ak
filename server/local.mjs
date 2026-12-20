@@ -21,7 +21,8 @@ createServer(async (req, res) => {
     const response = await worker.fetch(
       new Request("http://localhost/api", {
         method: req.method,
-        headers: req.headers,
+        // Use the socket address instead of trusting client-supplied proxy headers.
+        headers: { ...req.headers, "cf-connecting-ip": req.socket.remoteAddress },
         body: req.method === "POST" ? raw : undefined,
       }),
       env,

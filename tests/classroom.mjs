@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { execute } from "../server/worker.ts";
+import worker, { createLimiter, execute, expireAttempts } from "../server/worker.ts";
 import { database } from "../server/sqlite.mjs";
 const random = () => crypto.randomUUID().replaceAll("-", "");
 const student = (roll = "001") => ({
@@ -46,6 +46,7 @@ async function setup(t) {
   const sync = (s, rev, answers, submit = false) =>
     call("sync", s.resume, "", { rev, answers, submit });
   return {
+    db,
     call,
     manage,
     create,
@@ -58,6 +59,59 @@ async function setup(t) {
     },
   };
 }
+test("rate budgets isolate shared-school sync, reset and separate addresses", () => {
+  const limit = createLimiter();
+  for (let i = 0; i < 30; i++) assert.equal(limit("school", "teacher", 0), 0);
+  assert.equal(limit("school", "teacher", 1000), 59);
+  assert.equal(limit("other", "teacher", 1000), 0);
+  for (let i = 0; i < 50 * 61; i++) assert.equal(limit("school", "sync", 2000), 0);
+  assert.equal(limit("school", "teacher", 60000), 0);
+});
+
+test("API returns a retry time without blocking students or preflight", async t => {
+  const DB = database();
+  t.after(() => DB.close());
+  const env = { DB, SITE_ORIGIN: "https://example.test" };
+  const send = (action, method = "POST") => worker.fetch(new Request("https://example.test/api", {
+    method, headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.1" },
+    body: method === "POST" ? JSON.stringify({ action }) : undefined,
+  }), env);
+  for (let i = 0; i < 30; i++) assert.equal((await send(" publish ")).status, 400);
+  const response = await send("recover");
+  assert.equal(response.status, 429);
+  assert.ok(Number(response.headers.get("retry-after")) > 0);
+  assert.equal(response.headers.get("access-control-allow-origin"), env.SITE_ORIGIN);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal((await send("join")).status, 400);
+  assert.equal((await send("", "OPTIONS")).status, 200);
+});
+
+test("opt-in retention preserves open, recently closed and pending attempts", async t => {
+  const { db, manage, create, join, sync, advance } = await setup(t);
+  const env = { DB: db, SITE_ORIGIN: "https://example.test" };
+  const old = await create();
+  const open = await create();
+  const recent = await create();
+  const pending = student("002");
+  for (const code of [old, open, recent]) await join(code, student());
+  await join(old, pending);
+  await manage("end", old);
+  await sync(pending, 1, { 1: "A" });
+  const age = 31 * 86400000;
+  advance(age);
+  await manage("end", recent);
+  const now = 100000 + age;
+  assert.equal(await expireAttempts(env, now), 0);
+  await assert.rejects(expireAttempts({ ...env, RETENTION_DAYS: "0" }, now));
+  const enabled = { ...env, RETENTION_DAYS: "30" };
+  assert.equal(await expireAttempts(enabled, now), 1);
+  const { rows, batches } = await manage("dashboard");
+  assert.equal(batches.length, 3);
+  assert.equal(rows.length, 3);
+  assert.equal(rows.find(r => r.batch === old).decision, "pending");
+  assert.equal(await expireAttempts(enabled, now), 0);
+});
+
 test("access scopes, batch isolation, release controls and reattempt", async (t) => {
   const { call, manage, create, join, sync, recovery, admin } = await setup(t);
   const a = await create(),

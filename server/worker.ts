@@ -9,7 +9,44 @@ interface Statement {
 export interface Database {
   prepare(sql: string): Statement;
 }
-type Env = { DB: Database; SITE_ORIGIN: string };
+type Env = { DB: Database; SITE_ORIGIN: string; RETENTION_DAYS?: string };
+
+// Per process/Worker isolate. A school may share one public address, so
+// autosaves and submissions have their own budget, separate from teacher writes.
+const minute = 60_000;
+const limits = { requests: 9000, sync: 8000, general: 600, teacher: 30 };
+type Budget = keyof typeof limits;
+export function createLimiter() {
+  const clients = new Map<string, Record<Budget, number> & { until: number }>();
+  return (address: string, budget: Budget, now = Date.now()) => {
+    let client = clients.get(address);
+    if (!client || now >= client.until) {
+      // Entries are ordered by creation time. Bound memory even under churn.
+      for (const [key, value] of clients) {
+        if (value.until > now && clients.size < 4096) break;
+        clients.delete(key);
+      }
+      client = { requests: 0, sync: 0, general: 0, teacher: 0, until: now + minute };
+      clients.set(address, client);
+    }
+    return ++client[budget] > limits[budget] ? Math.ceil((client.until - now) / 1000) : 0;
+  };
+}
+const limit = createLimiter();
+
+// No HTTP route. Only operators who set a retention period and a cron trigger
+// opt into removing old attempts. Keep pending offline submissions for review.
+export async function expireAttempts(env: Env, now = Date.now()) {
+  const days = env.RETENTION_DAYS;
+  if (!days) return 0;
+  if (!/^[1-9]\d{0,3}$/.test(days)) throw Error("Invalid RETENTION_DAYS");
+  const result = await env.DB.prepare(
+    `DELETE FROM attempts WHERE batch IN
+      (SELECT code FROM batches WHERE closed IS NOT NULL AND closed <= ?)
+      AND (decision IS NULL OR decision <> 'pending')`,
+  ).bind(now - Number(days) * 86_400_000).run();
+  return result.meta.changes;
+}
 type Quiz = { id: string; content: string; practice: string | null };
 type Batch = {
   code: string;
@@ -438,24 +475,41 @@ async function readBody(request: Request): Promise<string | null> {
   }
 }
 export default {
+  async scheduled(_event: unknown, env: Env) {
+    await expireAttempts(env);
+  },
   async fetch(request: Request, env: Env) {
     const headers = {
       "Access-Control-Allow-Origin": env.SITE_ORIGIN,
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
     };
     if (request.method === "OPTIONS") return new Response(null, { headers });
     try {
       if (request.method !== "POST")
         return Response.json({error: "POST required."}, {status: 405, headers});
+      const address = request.headers.get("CF-Connecting-IP") || "local";
+      const throttled = (seconds: number) => Response.json(
+        { error: "Too many requests. Retry shortly." },
+        { status: 429, headers: { ...headers, "Retry-After": String(seconds) } },
+      );
+      const wait = limit(address, "requests");
+      if (wait) return throttled(wait);
       const type = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
       if (type !== "application/json")
         return Response.json({error: "Expected JSON"}, {status: 415, headers});
       const raw = await readBody(request);
       if (raw === null)
         return Response.json({error: "Quiz too large."}, {status: 413, headers});
-      return Response.json(await execute(env.DB, JSON.parse(raw)), { headers });
+      const body = JSON.parse(raw);
+      const action = typeof body?.action === "string" ? body.action.trim() : "";
+      const budget = action === "sync" ? "sync"
+        : action === "publish" || action === "recover" ? "teacher" : "general";
+      const delay = limit(address, budget);
+      if (delay) return throttled(delay);
+      return Response.json(await execute(env.DB, body), { headers });
     } catch (e) {
       const message =
         e instanceof Invalid
